@@ -8,6 +8,7 @@ import org.springframework.validation.FieldError;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ControllerAdvice;
 import org.springframework.web.bind.annotation.ExceptionHandler;
+import pt.isep.sidis.aircraft.common.exceptions.ConcurrencyConflictException;
 import pt.isep.sidis.aircraft.common.exceptions.ResourceNotFoundException;
 import pt.isep.sidis.aircraft.common.exceptions.ServiceUnavailableException;
 
@@ -39,8 +40,8 @@ public class GlobalExceptionHandler {
         return error(HttpStatus.CONFLICT, ex.getMessage());
     }
 
-    @ExceptionHandler(ObjectOptimisticLockingFailureException.class)
-    public ResponseEntity<Map<String, String>> handleOptimisticLock(ObjectOptimisticLockingFailureException ex) {
+    @ExceptionHandler({ObjectOptimisticLockingFailureException.class, ConcurrencyConflictException.class})
+    public ResponseEntity<Map<String, String>> handleOptimisticLock(Exception ex) {
         return error(HttpStatus.CONFLICT,
                 "Concurrency conflict: the record was modified by another user. Please refresh your data and try again.");
     }
