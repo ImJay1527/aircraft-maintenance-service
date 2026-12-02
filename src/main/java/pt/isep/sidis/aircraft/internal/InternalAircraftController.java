@@ -76,7 +76,9 @@ public class InternalAircraftController {
                 aircraft.getModel().getName(),
                 aircraft.getModel().getMaximumRange(),
                 aircraft.getModel().getFuelCapacity(),
-                aircraft.getActiveCapacity() != null ? aircraft.getActiveCapacity() : aircraft.getModel().getSeatingCapacity()
+                aircraft.getActiveCapacity() != null ? aircraft.getActiveCapacity() : aircraft.getModel().getSeatingCapacity(),
+                aircraft.getModel().getMinRunwayLengthMeters(),
+                aircraft.getModel().getCertificationCategory()
         );
     }
 }

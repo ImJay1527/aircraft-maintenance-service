@@ -37,7 +37,9 @@ public class AircraftService {
                     fullModelName,
                     (double) saved.getModel().getMaximumRange(),
                     (double) saved.getModel().getFuelCapacity(),
-                    saved.getModel().getSeatingCapacity()
+                    saved.getModel().getSeatingCapacity(),
+                    saved.getModel().getMinRunwayLengthMeters(),
+                    saved.getModel().getCertificationCategory()
             ));
         }
         return saved;

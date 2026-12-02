@@ -56,7 +56,9 @@ public class AircraftCommandHandler {
                 fullModelName,
                 (double) model.getMaximumRange(),
                 (double) model.getFuelCapacity(),
-                model.getSeatingCapacity()
+                model.getSeatingCapacity(),
+                model.getMinRunwayLengthMeters(),
+                model.getCertificationCategory()
         ));
 
         return saved;

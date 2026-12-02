@@ -68,10 +68,10 @@ public class Bootstrapper implements CommandLineRunner {
     private void bootstrapAircraftModels() {
         if (modelRepository.count() == 0) {
             logger.info("Bootstrapping Aircraft Models...");
-            modelRepository.save(new AircraftModel("A320neo", "Airbus", 160, 24000, 6300, 828));
-            modelRepository.save(new AircraftModel("737 MAX", "Boeing", 180, 26000, 6500, 840));
-            modelRepository.save(new AircraftModel("777X", "Boeing", 400, 35000, 8000, 900));
-            modelRepository.save(new AircraftModel("A350", "Airbus", 350, 140000, 15000, 903));
+            modelRepository.save(new AircraftModel("A320neo", "Airbus", 160, 24000, 6300, 828, 2100, "CAT_C"));
+            modelRepository.save(new AircraftModel("737 MAX", "Boeing", 180, 26000, 6500, 840, 2300, "CAT_C"));
+            modelRepository.save(new AircraftModel("777X", "Boeing", 400, 35000, 8000, 900, 3100, "CAT_E"));
+            modelRepository.save(new AircraftModel("A350", "Airbus", 350, 140000, 15000, 903, 2800, "CAT_E"));
             logger.info("Aircraft Models bootstrapped successfully.");
         }
     }

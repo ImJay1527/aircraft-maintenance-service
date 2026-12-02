@@ -10,5 +10,16 @@ public record AircraftInfo(
         String modelName,
         double maxRange,        // km
         double fuelCapacity,    // litres
-        int activeCapacity) {   // seats in the aircraft's current configuration
+        int activeCapacity,     // seats in the aircraft's current configuration
+        Integer minRunwayLengthMeters,
+        String certificationCategory) {
+
+    public AircraftInfo(String registrationNumber,
+                        String status,
+                        String modelName,
+                        double maxRange,
+                        double fuelCapacity,
+                        int activeCapacity) {
+        this(registrationNumber, status, modelName, maxRange, fuelCapacity, activeCapacity, 2100, "CAT_C");
+    }
 }

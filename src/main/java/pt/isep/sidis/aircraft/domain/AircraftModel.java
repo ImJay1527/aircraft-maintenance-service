@@ -32,16 +32,31 @@ public class AircraftModel {
     @Column(nullable = false)
     private int cruisingSpeed;
 
+    @Column(nullable = false)
+    private int minRunwayLengthMeters = 2100;
+
+    @Column(nullable = false)
+    private String certificationCategory = "CAT_C";
+
     public AircraftModel() {
     }
 
     public AircraftModel(String name, String manufacturer, int seatingCapacity, int fuelCapacity, int maximumRange, int cruisingSpeed) {
+        this(name, manufacturer, seatingCapacity, fuelCapacity, maximumRange, cruisingSpeed, 2100, "CAT_C");
+    }
+
+    public AircraftModel(String name, String manufacturer, int seatingCapacity, int fuelCapacity,
+                         int maximumRange, int cruisingSpeed, int minRunwayLengthMeters, String certificationCategory) {
         this.name = name;
         this.manufacturer = manufacturer;
         this.seatingCapacity = seatingCapacity;
         this.fuelCapacity = fuelCapacity;
         this.maximumRange = maximumRange;
         this.cruisingSpeed = cruisingSpeed;
+        this.minRunwayLengthMeters = minRunwayLengthMeters > 0 ? minRunwayLengthMeters : 2100;
+        this.certificationCategory = (certificationCategory != null && !certificationCategory.isBlank())
+                ? certificationCategory.toUpperCase()
+                : "CAT_C";
     }
 
     public Long getId() { return id; }
@@ -60,4 +75,8 @@ public class AircraftModel {
     public void setMaximumRange(int maximumRange) { this.maximumRange = maximumRange; }
     public int getCruisingSpeed() { return cruisingSpeed; }
     public void setCruisingSpeed(int cruisingSpeed) { this.cruisingSpeed = cruisingSpeed; }
+    public int getMinRunwayLengthMeters() { return minRunwayLengthMeters; }
+    public void setMinRunwayLengthMeters(int minRunwayLengthMeters) { this.minRunwayLengthMeters = minRunwayLengthMeters; }
+    public String getCertificationCategory() { return certificationCategory; }
+    public void setCertificationCategory(String certificationCategory) { this.certificationCategory = certificationCategory; }
 }

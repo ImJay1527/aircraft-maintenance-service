@@ -73,7 +73,9 @@ class InternalAircraftControllerTest {
                 .andExpect(jsonPath("$.status").value("AVAILABLE"))
                 .andExpect(jsonPath("$.maxRange").value(6300.0))
                 .andExpect(jsonPath("$.fuelCapacity").value(24000.0))
-                .andExpect(jsonPath("$.activeCapacity").value(160));
+                .andExpect(jsonPath("$.activeCapacity").value(160))
+                .andExpect(jsonPath("$.minRunwayLengthMeters").value(2100))
+                .andExpect(jsonPath("$.certificationCategory").value("CAT_C"));
 
         verify(peerClient, never()).fetchAircraftFromPeers(any(), any());
     }

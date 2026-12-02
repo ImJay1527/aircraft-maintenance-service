@@ -22,11 +22,19 @@ public record AircraftCreatedEvent(
     @JsonAlias({"seatingCapacity", "activeCapacity"})
     Integer seatingCapacity,
     String status,
-    Double flightHours
+    Double flightHours,
+    Integer minRunwayLengthMeters,
+    String certificationCategory
 ) implements Serializable {
 
     public AircraftCreatedEvent(String registration, String serialNumber, String modelCode,
                                 String modelName, Double maxRange, Double fuelCapacity, Integer seatingCapacity) {
+        this(registration, serialNumber, modelCode, modelName, maxRange, fuelCapacity, seatingCapacity, 2100, "CAT_C");
+    }
+
+    public AircraftCreatedEvent(String registration, String serialNumber, String modelCode,
+                                String modelName, Double maxRange, Double fuelCapacity, Integer seatingCapacity,
+                                Integer minRunwayLengthMeters, String certificationCategory) {
         this(
             UUID.randomUUID().toString(),
             "AircraftCreatedEvent",
@@ -40,7 +48,9 @@ public record AircraftCreatedEvent(
             (fuelCapacity != null && maxRange != null && maxRange > 0) ? (fuelCapacity / maxRange) : null,
             seatingCapacity,
             "AVAILABLE",
-            0.0
+            0.0,
+            minRunwayLengthMeters,
+            certificationCategory
         );
     }
 
