@@ -80,10 +80,12 @@ public class AircraftState {
                 this.status = AircraftStatus.UNDER_MAINTENANCE;
             }
             case AircraftEventTypes.AIRCRAFT_GROUNDED -> {
-                this.status = AircraftStatus.UNDER_MAINTENANCE;
+                String newStatus = str(payload.get("newStatus"));
+                this.status = newStatus != null ? AircraftStatus.valueOf(newStatus) : AircraftStatus.UNDER_MAINTENANCE;
             }
             case AircraftEventTypes.AIRCRAFT_RETURNED_TO_SERVICE -> {
-                this.status = AircraftStatus.AVAILABLE;
+                String newStatus = str(payload.get("newStatus"));
+                this.status = newStatus != null ? AircraftStatus.valueOf(newStatus) : AircraftStatus.AVAILABLE;
             }
             case AircraftEventTypes.AIRCRAFT_RESERVED -> {
                 String resId = str(payload.get("reservationId"));

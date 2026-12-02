@@ -11,10 +11,15 @@ import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 import pt.isep.sidis.aircraft.domain.Aircraft;
 import pt.isep.sidis.aircraft.domain.AircraftStatus;
+import pt.isep.sidis.aircraft.eventsourcing.AircraftEventStore;
+import pt.isep.sidis.aircraft.eventsourcing.AircraftEventTypes;
+import pt.isep.sidis.aircraft.eventsourcing.AircraftProjectionService;
 import pt.isep.sidis.aircraft.messaging.events.*;
 import pt.isep.sidis.aircraft.repositories.AircraftRepository;
 
 import java.nio.charset.StandardCharsets;
+import java.util.LinkedHashMap;
+import java.util.Map;
 import java.util.Optional;
 
 /**
@@ -30,15 +35,21 @@ public class FlightEventsListener {
     private final DomainEventPublisher eventPublisher;
     private final ObjectMapper objectMapper;
     private final ProcessedEventRepository processedEventRepository;
+    private final AircraftEventStore eventStore;
+    private final AircraftProjectionService projectionService;
 
     public FlightEventsListener(AircraftRepository aircraftRepository,
                                 DomainEventPublisher eventPublisher,
                                 ObjectMapper objectMapper,
-                                ProcessedEventRepository processedEventRepository) {
+                                ProcessedEventRepository processedEventRepository,
+                                AircraftEventStore eventStore,
+                                AircraftProjectionService projectionService) {
         this.aircraftRepository = aircraftRepository;
         this.eventPublisher = eventPublisher;
         this.objectMapper = objectMapper;
         this.processedEventRepository = processedEventRepository;
+        this.eventStore = eventStore;
+        this.projectionService = projectionService;
     }
 
     @RabbitListener(queues = "${aisafe.rabbitmq.aircraft-queue:aircraft.events.${aircraft.instance-name:instance1}}",
@@ -108,29 +119,34 @@ public class FlightEventsListener {
         Optional<Aircraft> opt = aircraftRepository.findByRegistrationNumber(reg.toUpperCase());
         if (opt.isPresent()) {
             Aircraft aircraft = opt.get();
-            aircraft.addFlightHours(event.durationHours());
+            String regUpper = aircraft.getRegistrationNumber();
+            long expectedVersion = projectionService.ensureEventStreamInitialized(aircraft);
             AircraftStatus oldStatus = aircraft.getStatus();
-            boolean statusChanged = false;
+            boolean statusChanged = (oldStatus == AircraftStatus.IN_FLIGHT);
+            AircraftStatus nextStatus = statusChanged ? AircraftStatus.AVAILABLE : oldStatus;
 
-            // If the aircraft was IN_FLIGHT, mark it back to AVAILABLE
-            if (oldStatus == AircraftStatus.IN_FLIGHT) {
-                aircraft.updateStatus(AircraftStatus.AVAILABLE);
-                statusChanged = true;
-            }
-            aircraftRepository.save(aircraft);
+            Map<String, Object> payload = new LinkedHashMap<>();
+            payload.put("flightId", event.flightId());
+            payload.put("flightNumber", event.flightNumber());
+            payload.put("hoursAdded", event.durationHours());
+            payload.put("newStatus", nextStatus.name());
+
+            eventStore.appendEvent(regUpper, expectedVersion, AircraftEventTypes.FLIGHT_HOURS_RECORDED,
+                    payload, eventId != null ? eventId : event.flightNumber());
+            Aircraft updated = projectionService.syncFromEventStore(regUpper);
 
             // Re-publish status changed event only if the status actually changed
             if (statusChanged) {
                 eventPublisher.publishAircraftStatusChanged(new AircraftStatusChangedEvent(
-                        aircraft.getRegistrationNumber(),
+                        updated.getRegistrationNumber(),
                         oldStatus.name(),
-                        aircraft.getStatus().name(),
-                        aircraft.getTotalFlightHours()
+                        updated.getStatus().name(),
+                        updated.getTotalFlightHours()
                 ));
             }
 
             logger.info("Updated aircraft {} total flight hours to {} after flight {}",
-                    aircraft.getRegistrationNumber(), aircraft.getTotalFlightHours(), event.flightNumber());
+                    updated.getRegistrationNumber(), updated.getTotalFlightHours(), event.flightNumber());
         } else {
             logger.debug("Aircraft {} not managed by this local instance shard; event ignored.", reg);
         }

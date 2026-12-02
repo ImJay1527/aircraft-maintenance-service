@@ -11,6 +11,9 @@ import pt.isep.sidis.aircraft.domain.AircraftStatus;
 import pt.isep.sidis.aircraft.domain.MaintenanceComponent;
 import pt.isep.sidis.aircraft.domain.MaintenanceTemplate;
 import pt.isep.sidis.aircraft.domain.TemplateType;
+import pt.isep.sidis.aircraft.eventsourcing.AircraftEventStore;
+import pt.isep.sidis.aircraft.eventsourcing.AircraftEventTypes;
+import pt.isep.sidis.aircraft.eventsourcing.AircraftProjectionService;
 import pt.isep.sidis.aircraft.repositories.AircraftModelRepository;
 import pt.isep.sidis.aircraft.repositories.AircraftRepository;
 import pt.isep.sidis.aircraft.repositories.MaintenanceRecordRepository;
@@ -18,7 +21,9 @@ import pt.isep.sidis.aircraft.repositories.MaintenanceTemplateRepository;
 import pt.isep.sidis.aircraft.services.MaintenanceRecordService;
 
 import java.time.LocalDate;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 
 /**
  * Bootstraps initial aircraft models, aircraft instances, maintenance templates, and maintenance records.
@@ -41,19 +46,25 @@ public class Bootstrapper implements CommandLineRunner {
     private final MaintenanceRecordRepository recordRepository;
     private final MaintenanceRecordService recordService;
     private final pt.isep.sidis.aircraft.cluster.ClusterConfig clusterConfig;
+    private final AircraftEventStore eventStore;
+    private final AircraftProjectionService projectionService;
 
     public Bootstrapper(AircraftModelRepository modelRepository,
                         AircraftRepository aircraftRepository,
                         MaintenanceTemplateRepository templateRepository,
                         MaintenanceRecordRepository recordRepository,
                         MaintenanceRecordService recordService,
-                        pt.isep.sidis.aircraft.cluster.ClusterConfig clusterConfig) {
+                        pt.isep.sidis.aircraft.cluster.ClusterConfig clusterConfig,
+                        AircraftEventStore eventStore,
+                        AircraftProjectionService projectionService) {
         this.modelRepository = modelRepository;
         this.aircraftRepository = aircraftRepository;
         this.templateRepository = templateRepository;
         this.recordRepository = recordRepository;
         this.recordService = recordService;
         this.clusterConfig = clusterConfig;
+        this.eventStore = eventStore;
+        this.projectionService = projectionService;
     }
 
     @Override
@@ -89,72 +100,57 @@ public class Bootstrapper implements CommandLineRunner {
             if (b737 == null || b777 == null || a350 == null) return;
 
             // A320neo Available
-            Aircraft a1 = new Aircraft("CS-TPA", a320, LocalDate.of(2024, 1, 15), AircraftStatus.AVAILABLE);
-            a1.addFlightHours(1500.0);
-            aircraftRepository.save(a1);
-
-            Aircraft a2 = new Aircraft("CS-TPC", a320, LocalDate.of(2020, 11, 5), AircraftStatus.AVAILABLE);
-            a2.addFlightHours(5000.0);
-            aircraftRepository.save(a2);
-
-            Aircraft a3 = new Aircraft("CS-TPF", a320, LocalDate.of(2019, 8, 20), AircraftStatus.AVAILABLE);
-            a3.addFlightHours(9000.0);
-            aircraftRepository.save(a3);
-
-            Aircraft a4 = new Aircraft("CS-TPH", a320, LocalDate.of(2023, 4, 18), AircraftStatus.AVAILABLE);
-            aircraftRepository.save(a4);
-
-            Aircraft a5 = new Aircraft("CS-TPJ", a320, LocalDate.of(2024, 3, 1), AircraftStatus.AVAILABLE);
-            aircraftRepository.save(a5);
+            seedAircraft("CS-TPA", a320, LocalDate.of(2024, 1, 15), AircraftStatus.AVAILABLE, 1500.0);
+            seedAircraft("CS-TPC", a320, LocalDate.of(2020, 11, 5), AircraftStatus.AVAILABLE, 5000.0);
+            seedAircraft("CS-TPF", a320, LocalDate.of(2019, 8, 20), AircraftStatus.AVAILABLE, 9000.0);
+            seedAircraft("CS-TPH", a320, LocalDate.of(2023, 4, 18), AircraftStatus.AVAILABLE, 0.0);
+            seedAircraft("CS-TPJ", a320, LocalDate.of(2024, 3, 1), AircraftStatus.AVAILABLE, 0.0);
 
             // 737 MAX Available
-            Aircraft b1 = new Aircraft("CS-TPB", b737, LocalDate.of(2023, 6, 20), AircraftStatus.AVAILABLE);
-            b1.addFlightHours(3000.0);
-            aircraftRepository.save(b1);
-
-            Aircraft b2 = new Aircraft("CS-TPG", b737, LocalDate.of(2022, 2, 14), AircraftStatus.AVAILABLE);
-            b2.addFlightHours(12000.0);
-            aircraftRepository.save(b2);
-
-            Aircraft b3 = new Aircraft("CS-TPI", b737, LocalDate.of(2021, 9, 9), AircraftStatus.AVAILABLE);
-            aircraftRepository.save(b3);
+            seedAircraft("CS-TPB", b737, LocalDate.of(2023, 6, 20), AircraftStatus.AVAILABLE, 3000.0);
+            seedAircraft("CS-TPG", b737, LocalDate.of(2022, 2, 14), AircraftStatus.AVAILABLE, 12000.0);
+            seedAircraft("CS-TPI", b737, LocalDate.of(2021, 9, 9), AircraftStatus.AVAILABLE, 0.0);
 
             // 777X Available
-            Aircraft c1 = new Aircraft("CS-TPD", b777, LocalDate.of(2022, 5, 10), AircraftStatus.AVAILABLE);
-            c1.addFlightHours(8000.0);
-            aircraftRepository.save(c1);
+            seedAircraft("CS-TPD", b777, LocalDate.of(2022, 5, 10), AircraftStatus.AVAILABLE, 8000.0);
 
             // A350 In-flight
-            Aircraft d1 = new Aircraft("CS-TPE", a350, LocalDate.of(2021, 3, 10), AircraftStatus.IN_FLIGHT);
-            d1.addFlightHours(6000.0);
-            aircraftRepository.save(d1);
+            seedAircraft("CS-TPE", a350, LocalDate.of(2021, 3, 10), AircraftStatus.IN_FLIGHT, 6000.0);
 
-            // A320neo Under maintenance
-            Aircraft m1 = new Aircraft("CS-TPM", a320, LocalDate.of(2020, 5, 12), AircraftStatus.AVAILABLE);
-            aircraftRepository.save(m1);
+            // A320neo Under maintenance (transitioned in bootstrapMaintenanceRecords)
+            seedAircraft("CS-TPM", a320, LocalDate.of(2020, 5, 12), AircraftStatus.AVAILABLE, 0.0);
 
             // Sharded / partition-specific data to demonstrate P2P forwarding
             String self = clusterConfig.getSelfName();
             if (self != null && (self.contains("1") || self.equalsIgnoreCase("default"))) {
-                Aircraft y1 = new Aircraft("CS-TPY", b737, LocalDate.of(2023, 7, 10), AircraftStatus.AVAILABLE);
-                y1.addFlightHours(1800.0);
-                aircraftRepository.save(y1);
+                seedAircraft("CS-TPY", b737, LocalDate.of(2023, 7, 10), AircraftStatus.AVAILABLE, 1800.0);
             }
 
             if (self != null && self.contains("2")) {
-                Aircraft x1 = new Aircraft("CS-TPX", a320, LocalDate.of(2022, 10, 1), AircraftStatus.AVAILABLE);
-                x1.addFlightHours(2500.0);
-                aircraftRepository.save(x1);
+                seedAircraft("CS-TPX", a320, LocalDate.of(2022, 10, 1), AircraftStatus.AVAILABLE, 2500.0);
             }
 
             if (self != null && self.contains("3")) {
-                Aircraft z1 = new Aircraft("CS-TPZ", a350, LocalDate.of(2023, 9, 15), AircraftStatus.AVAILABLE);
-                z1.addFlightHours(1200.0);
-                aircraftRepository.save(z1);
+                seedAircraft("CS-TPZ", a350, LocalDate.of(2023, 9, 15), AircraftStatus.AVAILABLE, 1200.0);
             }
 
             logger.info("Aircrafts bootstrapped successfully for [{}]", clusterConfig.getSelfName());
         }
+    }
+
+    private void seedAircraft(String reg, AircraftModel model, LocalDate mfgDate, AircraftStatus status, double initialHours) {
+        if (eventStore.currentVersion(reg) == 0) {
+            Map<String, Object> payload = new LinkedHashMap<>();
+            payload.put("registrationNumber", reg);
+            payload.put("modelName", model.getName());
+            payload.put("manufacturingDate", mfgDate.toString());
+            payload.put("status", status.name());
+            payload.put("activeConfigurationName", "Economy");
+            payload.put("activeCapacity", model.getSeatingCapacity());
+            payload.put("initialFlightHours", initialHours);
+            eventStore.appendEvent(reg, 0L, AircraftEventTypes.AIRCRAFT_REGISTERED, payload, "bootstrap");
+        }
+        projectionService.syncFromEventStore(reg);
     }
 
     private void bootstrapMaintenanceTemplates() {
@@ -232,18 +228,28 @@ public class Bootstrapper implements CommandLineRunner {
             Long cCheckId = optCCheck.get().getId();
 
             // Completed maintenance record on CS-TPC
+            long tpcVer = projectionService.ensureEventStreamInitialized("CS-TPC");
             var rec1 = recordService.createRecord("CS-TPC", aCheckId, "Routine A-Check before flight rotation",
                     LocalDate.now().minusDays(30), null, MaintenanceComponent.AIRFRAME, 1200.0);
             if (rec1 == null) return;
+            eventStore.appendEvent("CS-TPC", tpcVer, AircraftEventTypes.MAINTENANCE_RECORDED,
+                    Map.of("recordId", rec1.getId(), "component", MaintenanceComponent.AIRFRAME.name()), "bootstrap-maint-1");
             rec1 = recordService.startRecord(rec1.getId(), rec1.getVersion());
             if (rec1 == null) return;
             recordService.completeRecord(rec1.getId(), rec1.getVersion(), "All inspection items passed.", 7.5, 1150.0);
+            eventStore.appendEvent("CS-TPC", tpcVer + 1, AircraftEventTypes.AIRCRAFT_RETURNED_TO_SERVICE,
+                    Map.of("recordId", rec1.getId(), "actualHours", 7.5, "actualCost", 1150.0), "bootstrap-maint-1");
+            projectionService.syncFromEventStore("CS-TPC");
 
             // In-progress maintenance record on CS-TPM -> transitions CS-TPM to UNDER_MAINTENANCE
+            long tpmVer = projectionService.ensureEventStreamInitialized("CS-TPM");
             var rec2 = recordService.createRecord("CS-TPM", cCheckId, "Scheduled C-Check in progress",
                     LocalDate.now().minusDays(2), null, MaintenanceComponent.AIRFRAME, 8500.0);
             if (rec2 == null) return;
+            eventStore.appendEvent("CS-TPM", tpmVer, AircraftEventTypes.MAINTENANCE_RECORDED,
+                    Map.of("recordId", rec2.getId(), "component", MaintenanceComponent.AIRFRAME.name()), "bootstrap-maint-2");
             recordService.startRecord(rec2.getId(), rec2.getVersion());
+            projectionService.syncFromEventStore("CS-TPM");
 
             logger.info("Maintenance Records bootstrapped successfully.");
         }

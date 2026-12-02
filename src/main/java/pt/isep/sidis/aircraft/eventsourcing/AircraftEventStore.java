@@ -194,6 +194,31 @@ public class AircraftEventStore {
     }
 
     @Transactional(readOnly = true)
+    public AircraftState replayAllFromScratch(String streamId) {
+        String normalizedStream = normalizeStreamId(streamId);
+        List<StoredAircraftEvent> events = eventRepository.findByStreamIdOrderByVersionAsc(normalizedStream);
+        if (events.isEmpty()) {
+            throw new ResourceNotFoundException("No event stream found for aircraft: " + normalizedStream);
+        }
+        AircraftState state = new AircraftState();
+        for (StoredAircraftEvent event : events) {
+            state.apply(
+                    event.getEventType(),
+                    upcaster.upcastPayload(event),
+                    event.getVersion(),
+                    event.getCausedBy(),
+                    event.getOccurredAt()
+            );
+        }
+        return state;
+    }
+
+    @Transactional(readOnly = true)
+    public List<String> listAllStreamIds() {
+        return eventRepository.findDistinctStreamIds();
+    }
+
+    @Transactional(readOnly = true)
     public long currentVersion(String streamId) {
         return eventRepository.findTopByStreamIdOrderByVersionDesc(normalizeStreamId(streamId))
                 .map(StoredAircraftEvent::getVersion)

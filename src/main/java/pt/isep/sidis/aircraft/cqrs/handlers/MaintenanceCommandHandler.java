@@ -6,26 +6,41 @@ import pt.isep.sidis.aircraft.cqrs.commands.*;
 import pt.isep.sidis.aircraft.domain.AircraftStatus;
 import pt.isep.sidis.aircraft.domain.MaintenanceComponent;
 import pt.isep.sidis.aircraft.domain.MaintenanceRecord;
+import pt.isep.sidis.aircraft.eventsourcing.AircraftEventStore;
+import pt.isep.sidis.aircraft.eventsourcing.AircraftEventTypes;
+import pt.isep.sidis.aircraft.eventsourcing.AircraftProjectionService;
 import pt.isep.sidis.aircraft.messaging.DomainEventPublisher;
 import pt.isep.sidis.aircraft.messaging.events.AircraftStatusChangedEvent;
 import pt.isep.sidis.aircraft.messaging.events.MaintenanceCompletedEvent;
 import pt.isep.sidis.aircraft.messaging.events.MaintenanceScheduledEvent;
 import pt.isep.sidis.aircraft.services.MaintenanceRecordService;
 
+import java.util.LinkedHashMap;
+import java.util.Map;
+
 @Service
 public class MaintenanceCommandHandler {
 
     private final MaintenanceRecordService recordService;
     private final DomainEventPublisher eventPublisher;
+    private final AircraftEventStore eventStore;
+    private final AircraftProjectionService projectionService;
 
     public MaintenanceCommandHandler(MaintenanceRecordService recordService,
-                                     DomainEventPublisher eventPublisher) {
+                                     DomainEventPublisher eventPublisher,
+                                     AircraftEventStore eventStore,
+                                     AircraftProjectionService projectionService) {
         this.recordService = recordService;
         this.eventPublisher = eventPublisher;
+        this.eventStore = eventStore;
+        this.projectionService = projectionService;
     }
 
     @Transactional
     public MaintenanceRecord handle(ScheduleMaintenanceCommand command) {
+        String reg = command.registration().toUpperCase();
+        long expectedVersion = projectionService.ensureEventStreamInitialized(reg);
+
         MaintenanceComponent component = MaintenanceComponent.valueOf(command.component().toUpperCase());
         MaintenanceRecord record = recordService.createRecord(
                 command.registration(),
@@ -37,9 +52,19 @@ public class MaintenanceCommandHandler {
                 command.estimatedCost()
         );
 
+        Map<String, Object> payload = new LinkedHashMap<>();
+        payload.put("recordId", record.getId());
+        payload.put("templateId", command.templateId());
+        payload.put("component", component.name());
+        payload.put("scheduledDate", command.scheduledDate() != null ? command.scheduledDate().toString() : null);
+
+        eventStore.appendEvent(reg, expectedVersion, AircraftEventTypes.MAINTENANCE_RECORDED, payload,
+                "maintenance-" + record.getId());
+        projectionService.syncFromEventStore(reg);
+
         eventPublisher.publishMaintenanceScheduled(new MaintenanceScheduledEvent(
                 record.getId(),
-                command.registration().toUpperCase(),
+                reg,
                 command.templateId(),
                 command.description(),
                 command.scheduledDate(),
@@ -49,7 +74,7 @@ public class MaintenanceCommandHandler {
         ));
 
         eventPublisher.publishAircraftStatusChanged(new AircraftStatusChangedEvent(
-                command.registration().toUpperCase(),
+                reg,
                 AircraftStatus.AVAILABLE.name(),
                 AircraftStatus.UNDER_MAINTENANCE.name(),
                 record.getAircraft().getTotalFlightHours()
@@ -73,16 +98,27 @@ public class MaintenanceCommandHandler {
                 command.actualCost()
         );
 
+        String reg = record.getAircraft().getRegistrationNumber();
+        long expectedVersion = projectionService.ensureEventStreamInitialized(reg);
+        Map<String, Object> payload = new LinkedHashMap<>();
+        payload.put("recordId", record.getId());
+        payload.put("actualHours", command.actualHours());
+        payload.put("actualCost", command.actualCost());
+
+        eventStore.appendEvent(reg, expectedVersion, AircraftEventTypes.AIRCRAFT_RETURNED_TO_SERVICE, payload,
+                "maintenance-" + record.getId());
+        projectionService.syncFromEventStore(reg);
+
         eventPublisher.publishMaintenanceCompleted(new MaintenanceCompletedEvent(
                 record.getId(),
-                record.getAircraft().getRegistrationNumber(),
+                reg,
                 command.actualHours(),
                 command.actualCost(),
                 command.completionDetails()
         ));
 
         eventPublisher.publishAircraftStatusChanged(new AircraftStatusChangedEvent(
-                record.getAircraft().getRegistrationNumber(),
+                reg,
                 AircraftStatus.UNDER_MAINTENANCE.name(),
                 AircraftStatus.AVAILABLE.name(),
                 record.getAircraft().getTotalFlightHours()
@@ -99,8 +135,18 @@ public class MaintenanceCommandHandler {
                 command.cancellationReason()
         );
 
+        String reg = record.getAircraft().getRegistrationNumber();
+        long expectedVersion = projectionService.ensureEventStreamInitialized(reg);
+        Map<String, Object> payload = new LinkedHashMap<>();
+        payload.put("recordId", record.getId());
+        payload.put("reason", command.cancellationReason());
+
+        eventStore.appendEvent(reg, expectedVersion, AircraftEventTypes.AIRCRAFT_RETURNED_TO_SERVICE, payload,
+                "maintenance-" + record.getId());
+        projectionService.syncFromEventStore(reg);
+
         eventPublisher.publishAircraftStatusChanged(new AircraftStatusChangedEvent(
-                record.getAircraft().getRegistrationNumber(),
+                reg,
                 AircraftStatus.UNDER_MAINTENANCE.name(),
                 AircraftStatus.AVAILABLE.name(),
                 record.getAircraft().getTotalFlightHours()

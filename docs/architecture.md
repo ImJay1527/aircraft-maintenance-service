@@ -243,6 +243,19 @@ Inter-service integration is decoupled using RabbitMQ 3 with enterprise messagin
 * **Decision:** Implement the Transactional Outbox Pattern. Domain events are atomically enqueued in an `outbox_events` table within the same business transaction. An asynchronous `OutboxDispatcher` uses simple publisher confirms (`waitForConfirmsOrDie(5000)`) to dispatch events to RabbitMQ and deletes confirmed rows.
 * **Consequence:** Guaranteed at-least-once delivery, zero phantom events on database rollback, bounded table size, and resilience against transient broker outages without dual-write inconsistencies.
 
+### ADR-9: Shared Event Store Across Service Replicas (Assignment 3 Refinement)
+* **Status:** Accepted (Refinement of Assignment 2 Database-per-Instance for Event Sourcing & Sagas).
+* **Context:** In Assignment 2, each replica of `aircraft-maintenance-service` maintained its own isolated database instance. In Assignment 3, the Aircraft aggregate uses Event Sourcing (`aircraft_events`) and participates in concurrent distributed Sagas (SFO step T3). If two replicas appended events to separate per-replica databases simultaneously, `UNIQUE(stream_id, version)` optimistic concurrency control could not detect conflicting writes (e.g., two concurrent flights reserving the same aircraft).
+* **Decision:** Refine the persistence topology so that the append-only Event Store (`aircraft_events`) and snapshot store (`aircraft_snapshots`, every $N = 6$ events for Group 8) are owned exclusively by `aircraft-maintenance-service` and shared across all its replicas, while strictly preserving the **Database-per-Service** boundary against `flight-operations-service` and `airports-routes-service`. Each stored event also records the authenticated JWT principal (`caused_by`) to serve as a tamper-evident audit log, and CQRS read models (`aircraft_read_views`) can be wiped and rebuilt from scratch by replaying all events.
+* **Alternatives Considered:** (1) Keeping per-replica Event Stores and reconciling conflicts via async CRDTs or broker ordering — rejected because conflicting concurrent aircraft reservations must fail deterministically before confirming a Saga; (2) External distributed lock manager (e.g., Redis Redlock) — rejected to avoid extra failure modes and operational overhead when DB unique `(stream_id, version)` provides atomic optimistic concurrency natively.
+* **Consequence:** Guarantees strict optimistic concurrency per stream across all replicas and eliminates split-brain reservations, at the cost of making the service's shared PostgreSQL deployment an infrastructure component whose availability is managed via Kubernetes StatefulSets / HA storage and readiness probes.
+
+### ADR-10: Event Schema Versioning & In-Memory Upcasting
+* **Status:** Accepted (Assignment 3 Event Sourcing).
+* **Context:** Events persisted in `aircraft_events` are immutable and long-lived; future domain changes (e.g., adding `certificationCategory` or renaming payload fields) must not break replay of historical events or temporal queries (`GET /api/v3/aircraft/{id}/state?at=...`).
+* **Decision:** Every `StoredAircraftEvent` persists an explicit integer `schema_version` alongside its JSON payload. On load/replay, `AircraftEventUpcaster` upgrades older schema versions in memory to the canonical event representation before calling `AircraftState.apply(...)`.
+* **Consequence:** Full backward compatibility and reproducible temporal queries without mutating or rewriting historical rows in the append-only log.
+
 ---
 
 ## 5. C4+1 Architectural Views
