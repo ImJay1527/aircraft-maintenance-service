@@ -18,11 +18,16 @@ public class RabbitMQConfig {
     public static final String EXCHANGE_NAME = "aisafe.events";
     public static final String DLX_NAME = "aisafe.dlx";
     public static final String DLQ_NAME = "aircraft.events.dlq";
+    public static final String SAGA_T3_COMMAND_QUEUE = "saga.sfo.t3.commands";
+    public static final String SAGA_T3_DLQ_NAME = "saga.sfo.t3.dlq";
 
     public static final String ROUTING_KEY_AIRCRAFT_STATUS = "aircraft.status.changed";
     public static final String ROUTING_KEY_AIRCRAFT_CREATED = "aircraft.created";
     public static final String ROUTING_KEY_MAINTENANCE_SCHEDULED = "aircraft.maintenance.scheduled";
     public static final String ROUTING_KEY_MAINTENANCE_COMPLETED = "aircraft.maintenance.completed";
+    public static final String ROUTING_KEY_SAGA_T3_COMMAND = "saga.sfo.t3.command";
+    public static final String ROUTING_KEY_SAGA_T3_COMPENSATE = "saga.sfo.t3.compensate";
+    public static final String ROUTING_KEY_SAGA_T3_REPLY = "saga.sfo.t3.reply";
 
     @Bean
     public TopicExchange aisafeExchange(@Value("${aisafe.rabbitmq.exchange:" + EXCHANGE_NAME + "}") String exchangeName) {
@@ -61,6 +66,44 @@ public class RabbitMQConfig {
     @Bean
     public Binding flightOpsBinding(Queue aircraftQueue, TopicExchange aisafeExchange) {
         return BindingBuilder.bind(aircraftQueue).to(aisafeExchange).with("flight.#");
+    }
+
+    /**
+     * Shared competing-consumer command queue for SFO Saga step T3 across replicas.
+     * Unprocessable or dead-lettered commands route to saga.sfo.t3.dlq.
+     */
+    @Bean
+    public Queue sagaT3CommandQueue(@Value("${aisafe.saga.rabbitmq.command-queue:" + SAGA_T3_COMMAND_QUEUE + "}") String queueName) {
+        return QueueBuilder.durable(queueName)
+                .withArgument("x-dead-letter-exchange", DLX_NAME)
+                .withArgument("x-dead-letter-routing-key", SAGA_T3_DLQ_NAME)
+                .build();
+    }
+
+    @Bean
+    public Queue sagaT3DeadLetterQueue() {
+        return QueueBuilder.durable(SAGA_T3_DLQ_NAME).build();
+    }
+
+    @Bean
+    public Binding sagaT3DeadLetterBinding(Queue sagaT3DeadLetterQueue, TopicExchange deadLetterExchange) {
+        return BindingBuilder.bind(sagaT3DeadLetterQueue).to(deadLetterExchange).with(SAGA_T3_DLQ_NAME);
+    }
+
+    @Bean
+    public Binding sagaT3CommandBinding(
+            Queue sagaT3CommandQueue,
+            TopicExchange aisafeExchange,
+            @Value("${aisafe.saga.rabbitmq.command-routing-key:" + ROUTING_KEY_SAGA_T3_COMMAND + "}") String routingKey) {
+        return BindingBuilder.bind(sagaT3CommandQueue).to(aisafeExchange).with(routingKey);
+    }
+
+    @Bean
+    public Binding sagaT3CompensateBinding(
+            Queue sagaT3CommandQueue,
+            TopicExchange aisafeExchange,
+            @Value("${aisafe.saga.rabbitmq.compensate-routing-key:" + ROUTING_KEY_SAGA_T3_COMPENSATE + "}") String routingKey) {
+        return BindingBuilder.bind(sagaT3CommandQueue).to(aisafeExchange).with(routingKey);
     }
 
     @Bean

@@ -1,0 +1,96 @@
+{
+  "consumer": {
+    "name": "flight-operations-service"
+  },
+  "provider": {
+    "name": "aircraft-maintenance-service"
+  },
+  "messages": [
+    {
+      "description": "an SFO T3 aircraft reservation RESERVED reply",
+      "metaData": {
+        "contentType": "application/json",
+        "step": "T3"
+      },
+      "contents": {
+        "sagaId": "saga-pact-reserve-1",
+        "eventId": "evt-pact-reserve-1",
+        "step": "T3",
+        "aircraftRegistration": "CS-TPA",
+        "result": "RESERVED",
+        "reason": "Aircraft reserved for flight window",
+        "occurredAt": "2026-12-10T09:00:00Z"
+      },
+      "matchingRules": {
+        "body": {
+          "$.sagaId": { "matchers": [{ "match": "type" }] },
+          "$.eventId": { "matchers": [{ "match": "type" }] },
+          "$.step": { "matchers": [{ "match": "regex", "regex": "^T3$" }] },
+          "$.aircraftRegistration": { "matchers": [{ "match": "type" }] },
+          "$.result": { "matchers": [{ "match": "regex", "regex": "^RESERVED$" }] },
+          "$.reason": { "matchers": [{ "match": "type" }] },
+          "$.occurredAt": { "matchers": [{ "match": "type" }] }
+        }
+      }
+    },
+    {
+      "description": "an SFO T3 aircraft reservation REJECTED reply",
+      "metaData": {
+        "contentType": "application/json",
+        "step": "T3"
+      },
+      "contents": {
+        "sagaId": "saga-pact-reject-1",
+        "eventId": "evt-pact-reject-1",
+        "step": "T3",
+        "aircraftRegistration": "CS-TPM",
+        "result": "REJECTED",
+        "reason": "Aircraft CS-TPM is not airworthy (status: UNDER_MAINTENANCE)",
+        "occurredAt": "2026-12-10T09:05:00Z"
+      },
+      "matchingRules": {
+        "body": {
+          "$.sagaId": { "matchers": [{ "match": "type" }] },
+          "$.eventId": { "matchers": [{ "match": "type" }] },
+          "$.step": { "matchers": [{ "match": "regex", "regex": "^T3$" }] },
+          "$.aircraftRegistration": { "matchers": [{ "match": "type" }] },
+          "$.result": { "matchers": [{ "match": "regex", "regex": "^REJECTED$" }] },
+          "$.reason": { "matchers": [{ "match": "type" }] },
+          "$.occurredAt": { "matchers": [{ "match": "type" }] }
+        }
+      }
+    },
+    {
+      "description": "an SFO T3 aircraft compensation RELEASED reply",
+      "metaData": {
+        "contentType": "application/json",
+        "step": "T3"
+      },
+      "contents": {
+        "sagaId": "saga-pact-release-1",
+        "eventId": "evt-pact-release-1",
+        "step": "T3",
+        "aircraftRegistration": "CS-TPA",
+        "result": "RELEASED",
+        "reason": "Aircraft reservation released",
+        "occurredAt": "2026-12-10T09:10:00Z"
+      },
+      "matchingRules": {
+        "body": {
+          "$.sagaId": { "matchers": [{ "match": "type" }] },
+          "$.eventId": { "matchers": [{ "match": "type" }] },
+          "$.step": { "matchers": [{ "match": "regex", "regex": "^T3$" }] },
+          "$.aircraftRegistration": { "matchers": [{ "match": "type" }] },
+          "$.result": { "matchers": [{ "match": "regex", "regex": "^RELEASED$" }] },
+          "$.reason": { "matchers": [{ "match": "type" }] },
+          "$.occurredAt": { "matchers": [{ "match": "type" }] }
+        }
+      }
+    }
+  ],
+  "metadata": {
+    "pactSpecification": {
+      "version": "3.0.0"
+    }
+  }
+}

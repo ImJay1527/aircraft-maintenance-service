@@ -121,12 +121,12 @@ With instances running, execute the automated demonstration script to validate d
 ```
 *Outputs color-coded validation of Local Hit, P2P Forwarding, Reverse Forwarding, Loop Prevention, Security Boundary, and Maintenance Reports.*
 
-### 2. JUnit Automated Test Suite (182 Tests)
+### 2. JUnit & Pact Automated Test Suite (187 Tests)
 ```bash
 FORCE_LOCAL=1 ./scripts/generate-dev-certs.sh
 ./mvnw clean test
 ```
-*Executes 182 unit and integration tests covering Event Sourcing (N=6 snapshots, temporal queries, upcasting, CQRS rebuild), SFO Step T3 (38-min turnaround & isolation), OAuth2/Keycloak JWKS & RBAC matrix, TLS 1.3 mTLS, Observability probes/Prometheus, 3-instance cluster replication, Outbox, and RabbitMQ messaging.*
+*Executes 187 unit, integration, and Pact D0 contract tests covering Event Sourcing (N=6 snapshots, temporal queries, upcasting, CQRS rebuild), SFO Step T3 (38-min turnaround, isolation countermeasures, AMQP listener, idempotency, DLQ, Pact D0 provider verification), OAuth2/Keycloak JWKS & RBAC matrix, TLS 1.3 mTLS, Observability probes/Prometheus, 3-instance cluster replication, Outbox, and RabbitMQ messaging.*
 
 ### 3. Newman / Postman Collection
 ```bash
@@ -144,6 +144,7 @@ npx -y newman run postman/aircraft-maintenance.postman_collection.json -e postma
 
 * [docs/architecture.md](docs/architecture.md): **Comprehensive Architectural & Distributed Design Document** (Group 8 parameters & variants, ISO/IEC 25010:2023 Q0 scenarios, ADRs 1–13, Kruchten's 4+1 views, WP4 security & PKI architecture).
 * [docs/C4-Model.md](docs/C4-Model.md): **C4+1 Model Diagrams** (Context, Container, Component, Deployment, and Sequence diagrams).
+* [docs/AMQP_CONTRACT.md](docs/AMQP_CONTRACT.md): **AMQP & SFO Saga Step T3 Message Contract** (Exchanges, DLQs, Domain Events & Pact D0 Reply Schema).
 * [docs/service-contracts.md](docs/service-contracts.md): **Inter-Service REST Contract Agreement** (Shared across all 3 microservices).
 * [catalog-info.yaml](catalog-info.yaml): **Backstage Service Catalogue Descriptor**.
 * [keycloak/aisafe-realm.json](keycloak/aisafe-realm.json): **Keycloak Realm Export** (`aisafe`, RBAC roles, service accounts, and audience mapper).

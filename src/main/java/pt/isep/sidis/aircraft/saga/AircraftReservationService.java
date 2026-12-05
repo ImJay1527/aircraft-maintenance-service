@@ -153,9 +153,19 @@ public class AircraftReservationService {
                                                             String flightNumber,
                                                             Instant departureTime,
                                                             Instant arrivalTime) {
-        if (eventId != null && !eventId.isBlank() && processedEventRepository.existsByEventId(eventId)) {
-            logger.info("Idempotent consumer: ignoring duplicate reserve eventId [{}] for saga {}", eventId, sagaId);
-            return new ReservationDecision(sagaId, reg, DecisionStatus.RESERVED, "Already processed (idempotent)");
+        if (eventId != null && !eventId.isBlank()) {
+            var existingProcessed = processedEventRepository.findByEventId(eventId);
+            if (existingProcessed.isPresent()) {
+                logger.info("Idempotent consumer: ignoring duplicate reserve eventId [{}] for saga {}", eventId, sagaId);
+                boolean previouslyRejected = existingProcessed.get().getEventType() != null
+                        && existingProcessed.get().getEventType().endsWith(":" + DecisionStatus.REJECTED.name());
+                return new ReservationDecision(
+                        sagaId,
+                        reg,
+                        previouslyRejected ? DecisionStatus.REJECTED : DecisionStatus.RESERVED,
+                        previouslyRejected ? "Already rejected (idempotent)" : "Already processed (idempotent)"
+                );
+            }
         }
 
         projectionService.ensureEventStreamInitialized(reg);
@@ -164,25 +174,25 @@ public class AircraftReservationService {
         try {
             state = eventStore.loadState(reg);
         } catch (ResourceNotFoundException ex) {
-            recordProcessedEventIfPresent(eventId, "ReserveAircraftCommand");
+            recordProcessedEventIfPresent(eventId, "ReserveAircraftCommand:" + DecisionStatus.REJECTED.name());
             return new ReservationDecision(sagaId, reg, DecisionStatus.REJECTED, "Aircraft not found: " + reg);
         }
 
         // Natural idempotency by sagaId (reservationId)
         if (state.getActiveReservations().containsKey(sagaId)) {
-            recordProcessedEventIfPresent(eventId, "ReserveAircraftCommand");
+            recordProcessedEventIfPresent(eventId, "ReserveAircraftCommand:" + DecisionStatus.RESERVED.name());
             return new ReservationDecision(sagaId, reg, DecisionStatus.RESERVED, "Reservation already exists for saga");
         }
 
         if (state.getStatus() == AircraftStatus.UNDER_MAINTENANCE || state.getStatus() == AircraftStatus.INACTIVE) {
-            recordProcessedEventIfPresent(eventId, "ReserveAircraftCommand");
+            recordProcessedEventIfPresent(eventId, "ReserveAircraftCommand:" + DecisionStatus.REJECTED.name());
             return new ReservationDecision(sagaId, reg, DecisionStatus.REJECTED,
                     "Aircraft " + reg + " is not airworthy (status: " + state.getStatus() + ")");
         }
 
         String maintenanceConflict = checkMaintenanceConflicts(reg, state, departureTime, arrivalTime);
         if (maintenanceConflict != null) {
-            recordProcessedEventIfPresent(eventId, "ReserveAircraftCommand");
+            recordProcessedEventIfPresent(eventId, "ReserveAircraftCommand:" + DecisionStatus.REJECTED.name());
             return new ReservationDecision(sagaId, reg, DecisionStatus.REJECTED, maintenanceConflict);
         }
 
@@ -191,7 +201,7 @@ public class AircraftReservationService {
             boolean startsAfterWithTurnaround = !departureTime.isBefore(existing.arrivalTime().plus(turnaround));
             boolean endsBeforeWithTurnaround = !arrivalTime.plus(turnaround).isAfter(existing.departureTime());
             if (!startsAfterWithTurnaround && !endsBeforeWithTurnaround) {
-                recordProcessedEventIfPresent(eventId, "ReserveAircraftCommand");
+                recordProcessedEventIfPresent(eventId, "ReserveAircraftCommand:" + DecisionStatus.REJECTED.name());
                 return new ReservationDecision(sagaId, reg, DecisionStatus.REJECTED,
                         "Turnaround violation (< " + minTurnaroundMinutes + " min) with reservation "
                                 + existing.reservationId() + " [" + existing.departureTime() + " .. " + existing.arrivalTime() + "]");
@@ -206,7 +216,7 @@ public class AircraftReservationService {
 
         eventStore.appendEvent(reg, state.getVersion(), AircraftEventTypes.AIRCRAFT_RESERVED, payload, sagaId);
         projectionService.syncFromEventStore(reg);
-        recordProcessedEventIfPresent(eventId, "ReserveAircraftCommand");
+        recordProcessedEventIfPresent(eventId, "ReserveAircraftCommand:" + DecisionStatus.RESERVED.name());
 
         logger.info("Reserved aircraft {} for saga {} [{} .. {}] (min turnaround {} min)",
                 reg, sagaId, departureTime, arrivalTime, minTurnaroundMinutes);

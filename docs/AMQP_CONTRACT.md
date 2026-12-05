@@ -192,3 +192,40 @@ To avoid infinite redelivery loops on transient errors:
    - `spring.rabbitmq.listener.simple.retry.max-attempts=3`
    - `spring.rabbitmq.listener.simple.default-requeue-rejected=false`
 3. After 3 failed delivery attempts, the poison message is rejected without requeue and routed directly into `aircraft.events.dlq` for operator inspection.
+
+---
+
+## 5. SFO Saga Step T3 Command & Reply Contract (Assignment 3, Variant D0)
+
+Unlike broadcast domain events (`aircraft.events.<instance>`), Saga Step T3 uses a **shared competing-consumer work queue** (`saga.sfo.t3.commands`, DLQ `saga.sfo.t3.dlq`) bound to `aisafe.events` so each command is processed once across replicas (with `ProcessedEvent` idempotency protecting redeliveries).
+
+### 5.1 Consumed Commands (`saga.sfo.t3.command` / `saga.sfo.t3.compensate`)
+* `action`: `"ReserveAircraft"` (forward T3 transaction) or `"ReleaseAircraft"` (compensation)
+```json
+{
+  "sagaId": "saga-1234",
+  "eventId": "evt-5678",
+  "step": "T3",
+  "action": "ReserveAircraft",
+  "aircraftRegistration": "CS-TPA",
+  "flightNumber": "TP701",
+  "departure": "2026-12-22T10:00:00Z",
+  "arrival": "2026-12-22T12:00:00Z"
+}
+```
+*(Supports aliases `departureTime`/`scheduledDeparture`, `arrivalTime`/`scheduledArrival`, and `registration`.)*
+
+### 5.2 Emitted Replies (`saga.sfo.t3.reply`, Pact D0 Provider Contract)
+Verified by `SfoSagaT3PactProviderTest` against `flight-operations-service`:
+```json
+{
+  "sagaId": "saga-1234",
+  "eventId": "evt-5678",
+  "step": "T3",
+  "aircraftRegistration": "CS-TPA",
+  "result": "RESERVED",
+  "reason": "Aircraft reserved for flight window",
+  "occurredAt": "2026-12-05T17:39:00Z"
+}
+```
+* `result` $\in$ `RESERVED | REJECTED | RELEASED` (`correlationId = sagaId`).
