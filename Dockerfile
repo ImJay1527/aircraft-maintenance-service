@@ -6,10 +6,19 @@ RUN mvn dependency:go-offline -B || true
 COPY src ./src
 RUN mvn -B clean package -DskipTests
 
-# ---- run stage ----
+# ---- run stage (non-root) ----
 FROM eclipse-temurin:21-jre
-RUN apt-get update && apt-get install -y --no-install-recommends curl && rm -rf /var/lib/apt/lists/*
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends curl \
+    && rm -rf /var/lib/apt/lists/* \
+    && groupadd --system --gid 1001 appgroup \
+    && useradd --system --uid 1001 --gid appgroup --no-create-home --shell /usr/sbin/nologin appuser
+
 WORKDIR /app
-COPY --from=build /app/target/aircraft-maintenance-service-*.jar app.jar
+COPY --from=build --chown=appuser:appgroup /app/target/aircraft-maintenance-service-*.jar app.jar
+
+USER 1001:1001
 EXPOSE 8081
-ENTRYPOINT ["java", "-Djava.security.egd=file:/dev/./urandom", "-jar", "app.jar"]
+
+ENV JAVA_OPTS="-XX:+UseContainerSupport -XX:MaxRAMPercentage=75.0 -XX:+ExitOnOutOfMemoryError"
+ENTRYPOINT ["sh", "-c", "exec java $JAVA_OPTS -Djava.security.egd=file:/dev/./urandom -jar app.jar"]

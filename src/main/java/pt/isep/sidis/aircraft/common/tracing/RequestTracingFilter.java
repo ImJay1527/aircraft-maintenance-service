@@ -25,8 +25,10 @@ public class RequestTracingFilter extends OncePerRequestFilter {
 
     public static final String REQUEST_ID_HEADER = "X-Request-Id";
     public static final String INSTANCE_HEADER = "X-Instance";
+    public static final String SAGA_ID_HEADER = "X-Saga-Id";
     public static final String MDC_REQUEST_ID = "requestId";
     public static final String MDC_INSTANCE = "instance";
+    public static final String MDC_SAGA_ID = "sagaId";
 
     private final String instanceName;
 
@@ -41,8 +43,13 @@ public class RequestTracingFilter extends OncePerRequestFilter {
         if (!StringUtils.hasText(requestId) || requestId.length() > 64) {
             requestId = UUID.randomUUID().toString().substring(0, 8);
         }
+        String sagaId = request.getHeader(SAGA_ID_HEADER);
         MDC.put(MDC_REQUEST_ID, requestId);
         MDC.put(MDC_INSTANCE, instanceName);
+        if (StringUtils.hasText(sagaId) && sagaId.length() <= 64) {
+            MDC.put(MDC_SAGA_ID, sagaId);
+            response.setHeader(SAGA_ID_HEADER, sagaId);
+        }
         response.setHeader(REQUEST_ID_HEADER, requestId);
         response.setHeader(INSTANCE_HEADER, instanceName);
         try {
@@ -50,6 +57,7 @@ public class RequestTracingFilter extends OncePerRequestFilter {
         } finally {
             MDC.remove(MDC_REQUEST_ID);
             MDC.remove(MDC_INSTANCE);
+            MDC.remove(MDC_SAGA_ID);
         }
     }
 }

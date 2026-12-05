@@ -1,0 +1,37 @@
+name: Aircraft Maintenance Service CI
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+
+jobs:
+  build-and-test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+
+      - name: Generate ephemeral dev PKI for TLS/mTLS tests
+        run: FORCE_LOCAL=1 ./scripts/generate-dev-certs.sh
+
+      - name: Run build and unit/integration tests
+        run: ./mvnw -B test
+
+      - name: Build application JAR
+        run: ./mvnw -B package -DskipTests
+
+      - name: Build and verify non-root Docker image
+        run: |
+          docker build -t aircraft-maintenance-service:ci .
+          IMAGE_USER=$(docker inspect --format='{{.Config.User}}' aircraft-maintenance-service:ci)
+          echo "Configured container user: $IMAGE_USER"
+          test "$IMAGE_USER" = "1001:1001"

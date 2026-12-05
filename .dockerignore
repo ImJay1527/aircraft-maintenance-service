@@ -1,0 +1,12 @@
+target/
+.idea/
+*.iml
+.vscode/
+.env
+*.log
+logs/
+certs/
+keycloak/
+.git/
+.github/
+HELP.md

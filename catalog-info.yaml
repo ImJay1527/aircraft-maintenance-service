@@ -1,0 +1,56 @@
+apiVersion: backstage.io/v1alpha1
+kind: Component
+metadata:
+  name: aircraft-maintenance-service
+  title: AISafe Aircraft & Maintenance Service
+  description: >
+    Manages aircraft models, fleet instances, event-sourced lifecycle state,
+    maintenance templates/records, and T3 SFO Saga aircraft reservations.
+  annotations:
+    github.com/project-slug: ImJay1527/aircraft-maintenance-service
+  tags:
+    - java
+    - spring-boot
+    - event-sourcing
+    - cqrs
+    - mtls
+    - oauth2
+spec:
+  type: service
+  lifecycle: production
+  owner: group-8-andre
+  system: aisafe-flight-management
+  providesApis:
+    - aircraft-maintenance-api
+    - aircraft-events-v3-api
+    - aircraft-internal-api
+  dependsOn:
+    - resource:default/aircraft-db
+    - resource:default/rabbitmq
+    - resource:default/keycloak
+---
+apiVersion: backstage.io/v1alpha1
+kind: API
+metadata:
+  name: aircraft-maintenance-api
+  description: External REST API for aircraft fleet and maintenance management
+spec:
+  type: openapi
+  lifecycle: production
+  owner: group-8-andre
+  system: aisafe-flight-management
+  definition:
+    $text: /v3/api-docs
+---
+apiVersion: backstage.io/v1alpha1
+kind: API
+metadata:
+  name: aircraft-events-v3-api
+  description: Event-sourced temporal state queries, audit stream, and CQRS projection rebuild API
+spec:
+  type: openapi
+  lifecycle: production
+  owner: group-8-andre
+  system: aisafe-flight-management
+  definition:
+    $text: /v3/api-docs

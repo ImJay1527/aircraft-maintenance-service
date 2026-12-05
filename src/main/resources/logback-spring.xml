@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<configuration>
+    <include resource="org/springframework/boot/logging/logback/defaults.xml"/>
+
+    <springProperty scope="context" name="SERVICE_NAME" source="spring.application.name" defaultValue="aircraft-maintenance-service"/>
+    <springProperty scope="context" name="INSTANCE_NAME" source="aircraft.instance-name" defaultValue="instance1"/>
+
+    <springProfile name="observability,k8s,json-logs">
+        <appender name="JSON_CONSOLE" class="ch.qos.logback.core.ConsoleAppender">
+            <encoder class="ch.qos.logback.classic.encoder.PatternLayoutEncoder">
+                <pattern>{"timestamp":"%d{yyyy-MM-dd'T'HH:mm:ss.SSSX}","level":"%-5level","service":"${SERVICE_NAME}","instance":"${INSTANCE_NAME}","traceId":"%X{traceId:-}","spanId":"%X{spanId:-}","requestId":"%X{requestId:-}","sagaId":"%X{sagaId:-}","thread":"%thread","logger":"%logger{36}","message":"%replace(%replace(%replace(%msg){'\\\\','\\\\\\\\'}){'\"','\\\\\"'}){'[\r\n]+',' '}"}%n</pattern>
+            </encoder>
+        </appender>
+        <root level="INFO">
+            <appender-ref ref="JSON_CONSOLE"/>
+        </root>
+    </springProfile>
+
+    <springProfile name="!observability &amp; !k8s &amp; !json-logs">
+        <appender name="CONSOLE" class="ch.qos.logback.core.ConsoleAppender">
+            <encoder>
+                <pattern>%d{yyyy-MM-dd'T'HH:mm:ss.SSSXXX} %5level [${SERVICE_NAME},%X{traceId:-},%X{spanId:-},%X{sagaId:-},%X{requestId:-}] [%thread] %logger{36} : %msg%n</pattern>
+            </encoder>
+        </appender>
+        <root level="INFO">
+            <appender-ref ref="CONSOLE"/>
+        </root>
+    </springProfile>
+</configuration>

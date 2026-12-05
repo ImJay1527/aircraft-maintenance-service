@@ -103,5 +103,32 @@ GET {{baseUrl}}/api/maintenance-records/reports/cost-per-aircraft
 Authorization: Bearer {{userToken}}
 
 
+### ==============================================================================
+### 6. Assignment 3: Event Sourcing (v3) & Observability Probes
+### ==============================================================================
+
+### 6.1 Liveness & Readiness Probes
+GET {{baseUrl}}/actuator/health/liveness
+
+###
+GET {{baseUrl}}/actuator/health/readiness
+
+### 6.2 Prometheus Metrics Scrape
+GET {{baseUrl}}/actuator/prometheus
+
+### 6.3 List Aircraft from Event-Sourced CQRS Read Model
+GET {{baseUrl}}/api/v3/aircraft
+Authorization: Bearer {{userToken}}
+
+### 6.4 Temporal Query: Reconstruct Aircraft State at Past ISO-8601 Instant
+GET {{baseUrl}}/api/v3/aircraft/CS-TPA/state?at=2026-12-01T12:00:00Z
+Authorization: Bearer {{userToken}}
+
+### 6.5 Audit Trail: Immutable Domain Event Stream
+GET {{baseUrl}}/api/v3/aircraft/CS-TPA/events
+Authorization: Bearer {{userToken}}
+
+
+
 
 
