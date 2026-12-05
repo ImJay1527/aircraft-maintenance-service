@@ -180,16 +180,21 @@ Inter-service integration is decoupled using RabbitMQ 3 with enterprise messagin
 
 ---
 
-## 3. Architectural Drivers: FURPS+ & ISO/IEC 25010 Quality Model
+## 3. Architectural Drivers: Group 8 Variants & ISO/IEC 25010:2023 Quality Model
 
-| Quality Category | ISO 25010 Characteristic | Architectural Implementation & Quality Driver |
-| :--- | :--- | :--- |
-| **Functionality (F)** | Functional Suitability | CRUD operations for aircraft models and physical fleet; flight hour accumulation; maintenance templates and dynamic checklists; maintenance work order lifecycle (`create` $\rightarrow$ `start` $\rightarrow$ `complete`); cost and turnaround analytics; internal `/internal/aircraft/{reg}` contract. |
-| **Reliability (R)** | Fault Tolerance & Recoverability | **High Availability & Fault Tolerance**: Active Component Cloning with independent database per instance. **P2P Unicast Forwarding**: Resilient queries across peer replicas on local miss. **Loop Prevention**: `X-Forwarded-From` header stops cyclic storms. **Graceful Timeouts**: 1500 ms connect/read timeouts prevent socket exhaustion. |
-| **Performance (P)** | Performance Efficiency | **Local-First Lookup**: Zero network hops for local hits (<3 ms latency). Single-hop bounded unicast for peer hits (~6-12 ms). Connection pooling via HikariCP. Lightweight POJO domain models without heavy runtime reflection overhead. |
-| **Security (S+)** | Security & Confidentiality | Stateless JWT authentication (HS256). Segregation of inter-service APIs (`/internal/**` requiring `ROLE_SERVICE`) from user-facing APIs (`/api/**` requiring specific RBAC roles). `AuditLogFilter` generates non-repudiable audit trails on the dedicated `AUDIT` logger. |
-| **Supportability (S+)** | Maintainability & Portability | Clean Architecture with clear domain, service, repository, and controller layers; Maven wrapper (`mvnw`); Docker multi-stage builds on Eclipse Temurin 21; automated unit, integration, and Newman/Postman regression suites. |
-| **Observability (+)** | Analysability | Distributed tracing via `RequestTracingFilter`: `X-Request-Id`, `X-Instance`, `X-Data-Source`, and SLF4J MDC correlation. Spring Boot Actuator health and info endpoints. |
+This service implements Group 8 ($G = 8$) parameters and mandatory variants:
+* **SFO T3 Minimum Turnaround:** $30 + 8 = 38\text{ minutes}$ (`aisafe.saga.min-turnaround-minutes=38`)
+* **Event Sourcing Snapshot Interval:** $N = 5 + (8 \bmod 7) = 6\text{ events}$ (`aisafe.eventsourcing.snapshot-interval=6`)
+* **Assigned Variants:** `R2` (Exposes `minRunwayLengthMeters` and `certificationCategory` for SFO T2 runway/certification checks), `D0` (SFO T3 message contract provider), `Q0` (Mandatory *Reliability – fault tolerance* and *Security – integrity*).
+
+### ISO/IEC 25010:2023 Quality Attribute Scenarios
+
+| Characteristic (ISO/IEC 25010:2023) | Sub-characteristic | Quality Attribute Scenario (Stimulus $\rightarrow$ Response & Measure) | Implemented Mechanism & Evidence |
+| :--- | :--- | :--- | :--- |
+| **Reliability** *(Mandatory Q0)* | Fault tolerance & Recoverability | Two concurrent flight Sagas attempt to reserve the same aircraft within overlapping $38\text{ min}$ turnaround windows, or a replica crashes mid-operation $\rightarrow$ At most one reservation commits (`PENDING` / `RESERVED`); surviving replicas serve queries with zero split-brain. | Shared Event Store (`UNIQUE(stream_id, version)` optimistic concurrency), `PENDING` semantic lock, pessimistic row locking (`SELECT ... FOR UPDATE`), Transactional Outbox (`waitForConfirmsOrDie`), P2P unicast fallback. Verified by `AircraftReservationServiceTest`, `ThreeInstancesIntegrationTest`, `ObservabilityReadinessTest`. |
+| **Security** *(Mandatory Q0)* | Integrity & Confidentiality | External or internal caller presents an invalid, tampered, expired, or wrong-audience JWT, or attempts privilege escalation (e.g., `AUDITOR` issuing `POST/PATCH`, user token calling `/internal/**`, plaintext HTTP on mTLS) $\rightarrow$ Rejected immediately (`401`/`403`/TLS handshake abort); every state mutation records immutable `causedBy` principal. | Local RS256 OAuth2/Keycloak JWT validation (signature, `iss`, `aud`, `exp`), Client Credentials (`ServiceTokenProvider`), HTTP+Method RBAC, Private CA mTLS 1.3 (`MtlsEnforcementFilter`), AMQPS TLS 1.3, append-only `aircraft_events` audit stream. Verified by `OAuth2KeycloakSecurityTest`, `TlsConfigurationIntegrationTest`. |
+| **Maintainability** *(Group Choice)* | Analysability & Modifiability | Historical event schema evolves (e.g., new `AircraftModel` fields) or CQRS read table becomes stale $\rightarrow$ Read views rebuild cleanly from scratch without altering historical event rows. | Explicit `schemaVersion` + `AircraftEventUpcaster` (in-memory upcasting), CQRS projection rebuild endpoint (`POST /api/v3/aircraft/projections/rebuild`), clean non-Lombok separation. Verified by `AircraftV3ControllerTest` and `AircraftEventStoreTest`. |
+| **Performance Efficiency** *(Group Choice)* | Time behaviour | High request volume or long aircraft event streams ($> 100$ events) $\rightarrow$ Temporal queries and snapshots avoid full-stream replays; latency tracked at $p50/p95/p99$. | Snapshots every $N=6$ events (`aircraft_snapshots`), local-first reads with bounded $1500\text{ ms}$ peer timeouts, Micrometer HTTP latency histograms (`0.5, 0.95, 0.99`) exposed on `/actuator/prometheus`. |
 
 ---
 
@@ -255,6 +260,25 @@ Inter-service integration is decoupled using RabbitMQ 3 with enterprise messagin
 * **Context:** Events persisted in `aircraft_events` are immutable and long-lived; future domain changes (e.g., adding `certificationCategory` or renaming payload fields) must not break replay of historical events or temporal queries (`GET /api/v3/aircraft/{id}/state?at=...`).
 * **Decision:** Every `StoredAircraftEvent` persists an explicit integer `schema_version` alongside its JSON payload. On load/replay, `AircraftEventUpcaster` upgrades older schema versions in memory to the canonical event representation before calling `AircraftState.apply(...)`.
 * **Consequence:** Full backward compatibility and reproducible temporal queries without mutating or rewriting historical rows in the append-only log.
+
+### ADR-11: Local OAuth2 JWT Validation & Client Credentials for Inter-Service Calls
+* **Status:** Accepted (Assignment 3 WP4 Security).
+* **Context:** Synchronous token introspection per request introduces an availability bottleneck and latency penalty on the Authorization Server (Keycloak). Furthermore, internal asynchronous workers and P2P calls need an explicit machine-to-machine identity rather than masquerading as an anonymous background thread.
+* **Decision:** Configure every service as an OAuth2 Resource Server performing **local RS256 JWT validation** using Keycloak's cached JWKS (`signature`, `iss`, `aud=aisafe-services`, `exp`), while outbound service-to-service requests (`ServiceTokenProvider`) acquire short-lived service tokens via the **OAuth2 Client Credentials grant** (`grant_type=client_credentials`).
+* **Alternatives Considered:** (1) Propagating the original end-user token directly to `/internal/**` — rejected because user tokens lack `ROLE_SERVICE` privilege segregation and break when background processes (outbox, cluster health, Saga timeouts) run without a user request context; (2) OAuth2 Token Introspection — rejected to eliminate synchronous SPOF calls to Keycloak on every API hit.
+* **Consequence:** Zero per-request runtime dependency on Keycloak once JWKS keys are cached, strict isolation between end-user RBAC and `/internal/**` `ROLE_SERVICE`, and clean service accountability in audit logs.
+
+### ADR-12: Private Certificate Authority, Internal mTLS 1.3 & AMQPS TLS 1.3
+* **Status:** Accepted (Assignment 3 WP4 Transport Security).
+* **Context:** Service-to-service traffic and broker payloads carry flight schedules, airworthiness states, and bearer tokens across container networks. Passwords, private keys, or `.p12` stores must never be committed to Git.
+* **Decision:** Issue service X.509 certificates signed with **SHA-384 / 2048-bit RSA** from a dedicated Private CA (`AISafe Dev CA`), enforce **mTLS 1.3** (`client-auth: need` + `MtlsEnforcementFilter` on `/internal/**`) for internal HTTP communication, and configure **AMQPS TLS 1.3** (`port 5671`) on RabbitMQ connections. All `.p12`/`.crt`/`.key` artefacts are excluded via `.gitignore`/`.dockerignore` and mounted at runtime via environment/Kubernetes Secrets.
+* **Consequence:** Compromised pods without a valid CA-signed client certificate are rejected at the TLS handshake layer, with zero cryptographic material leaked in Git history.
+
+### ADR-13: SFO Step T3 Turnaround Engine & Saga Isolation Countermeasures
+* **Status:** Accepted (Assignment 3 WP1 a, Group 8 $G = 8$).
+* **Context:** Distributed Sagas lack ACID isolation: two concurrent Schedule Flight Operation (SFO) workflows can race to book the same aircraft instance with overlapping windows or insufficient turnaround. Group 8 mandates a minimum turnaround buffer of $38\text{ minutes}$ ($30 + G$).
+* **Decision:** Implement two complementary isolation countermeasures inside `AircraftReservationService`: (1) **Semantic Lock (`PENDING` $\rightarrow$ `CONFIRMED` / `RELEASED`)**, preventing overlapping reservations during in-flight Sagas and allowing idempotent `ReleaseAircraft` compensations; and (2) **Deterministic Pessimistic/Optimistic Concurrency** combining DB-level pessimistic locking (`PESSIMISTIC_WRITE`) with the Event Store's `UNIQUE(stream_id, version)` optimistic check. Every reservation enforces a $\pm 38\text{ min}$ buffer before departure and after arrival against non-maintenance intervals and checks `AVAILABLE` airworthiness status.
+* **Consequence:** Prevents double-booking races deterministically under concurrent Saga load while remaining safe for retries and idempotent compensations.
 
 ---
 
@@ -727,65 +751,60 @@ In the practical session notes (*LETI-SIDIS-PL3: Performance Considerations*, Sl
 
 ---
 
-## 7. Security Architecture & RBAC Matrix
+## 7. Security Architecture & RBAC Matrix (WP4)
 
-The system implements Role-Based Access Control (RBAC) enforced via Spring Method Security (`@PreAuthorize`) and URL pattern interceptors:
+The system acts as an **OAuth2 Resource Server** (Keycloak realm `aisafe` when `sidis.oauth2.enabled=true`, with local HS256 compatibility mode when disabled), validating every JWT locally across **signature** (RS256 via cached JWKS), **issuer** (`JwtIssuerValidator`), **audience** (`JwtAudienceValidator`, expected `aisafe-services`), and **expiration** (`JwtTimestampValidator`).
 
-| Endpoint Pattern | Allowed Roles | Description | Failure Response |
+### Role-Based Access Control (RBAC) Matrix
+
+| Endpoint Pattern | HTTP Method(s) | Allowed Roles (A3 + Legacy) | Denied Behavior |
 | :--- | :--- | :--- | :--- |
-| `/actuator/health/**` | Anonymous (PermitAll) | Container liveness and readiness probes | `503 Service Unavailable` if down |
-| `/internal/**` | `ROLE_SERVICE` | Machine-to-machine service contract and peer forwarding | `401 Unauthorized` / `403 Forbidden` |
-| `/api/aircrafts/**` (GET) | `ROLE_AIRCRAFT_MECHANIC`, `ROLE_ADMIN` | Read aircraft fleet status and flight hours | `401` / `403` |
-| `/api/aircrafts/**` (POST) | `ROLE_ADMIN` | Register new aircraft into fleet | `401` / `403` |
-| `/api/maintenance-templates/**` | `ROLE_MAINTENANCE_TECHNICIAN`, `ROLE_MAINTENANCE_SUPERVISOR`, `ROLE_ADMIN` | Inspect and author maintenance checklists | `401` / `403` |
-| `/api/maintenance-records/**` | `ROLE_MAINTENANCE_TECHNICIAN`, `ROLE_MAINTENANCE_SUPERVISOR`, `ROLE_ADMIN` | Start, complete work orders, generate cost reports | `401` / `403` |
+| `/actuator/health/**`, `/actuator/info`, `/actuator/prometheus` | `GET` | Anonymous (`permitAll`) for Kubernetes probes & Prometheus | `503` when DB/RabbitMQ readiness fails |
+| `/v3/api-docs/**`, `/swagger-ui/**` | `GET` | Anonymous (`permitAll`) | N/A |
+| `/internal/**` | `GET` | `ROLE_SERVICE` (plus valid mTLS client cert when `sidis.mtls.enforce-internal=true`) | `401` / `403` |
+| `/api/aircrafts/**` | `GET` | `ADMIN`, `AUDITOR`, `FLIGHT_PLANNER`, `MAINTENANCE_ENGINEER`, `AIRCRAFT_MECHANIC`, `MAINTENANCE_SUPERVISOR`, `ATCC` | `401` / `403` |
+| `/api/aircrafts/**` | `POST` | `ADMIN`, `AIRCRAFT_MECHANIC` (`AUDITOR` & `FLIGHT_PLANNER` blocked at HTTP filter layer) | `401` / `403` |
+| `/api/aircrafts/**` | `PATCH` | `ADMIN`, `MAINTENANCE_ENGINEER`, `MAINTENANCE_TECHNICIAN` | `401` / `403` |
+| `/api/maintenance-templates/**` | `GET` | `ADMIN`, `AUDITOR`, `MAINTENANCE_ENGINEER`, `MAINTENANCE_TECHNICIAN`, `MAINTENANCE_SUPERVISOR`, `FLIGHT_PLANNER`, `ATCC` | `401` / `403` |
+| `/api/maintenance-templates/**` | `POST`, `PATCH` | `ADMIN`, `MAINTENANCE_ENGINEER`, `MAINTENANCE_TECHNICIAN` | `401` / `403` |
+| `/api/maintenance-records/alerts/**`, `/reports/**`, `/ongoing` | `GET` | `ADMIN`, `AUDITOR`, `FLIGHT_PLANNER`, `MAINTENANCE_ENGINEER`, `MAINTENANCE_SUPERVISOR`, `ATCC` (`avg-turnaround` excludes technician; due alerts exclude mechanic/technician) | `401` / `403` |
+| `/api/maintenance-records/**` | `POST`, `PATCH` | `ADMIN`, `MAINTENANCE_ENGINEER`, `MAINTENANCE_TECHNICIAN` | `401` / `403` |
+| `/api/v3/aircraft/**` | `GET` | `ADMIN`, `AUDITOR`, `FLIGHT_PLANNER`, `MAINTENANCE_ENGINEER`, `MAINTENANCE_SUPERVISOR`, `AIRCRAFT_MECHANIC`, `ATCC` | `401` / `403` |
+| `/api/v3/aircraft/{id}/events` | `GET` | `ADMIN`, `AUDITOR`, `MAINTENANCE_ENGINEER`, `MAINTENANCE_SUPERVISOR`, `AIRCRAFT_MECHANIC` | `401` / `403` |
+| `/api/v3/aircraft/projections/rebuild` | `POST` | `ADMIN`, `MAINTENANCE_SUPERVISOR` | `401` / `403` |
 
-### Audit Trail Logging
-Every non-actuator HTTP request passes through `AuditLogFilter`, writing an append-only log record formatted as:
-```text
-user=admin roles=[ROLE_ADMIN] method=GET uri=/api/maintenance-records/reports/cost-per-aircraft status=200 remote=127.0.0.1
-user=flight-operations-service roles=[ROLE_SERVICE] method=GET uri=/internal/aircraft/CS-TPA status=200 remote=172.20.0.10
-```
+*Note on `AUDITOR` isolation:* Enforced at both the Spring Security HTTP filter chain (blocking all mutating `POST`/`PATCH` verbs before `@Valid` DTO validation) and controller `@PreAuthorize` guards, guaranteeing strictly read-only inspection across fleet data, reports, and immutable event streams.
 
-### Encryption of Data in Transit (TLS 1.3 / HTTPS)
-Addressing Assignment 1 Requirement 3 (*"Encryption of data in transit"*):
+### Service-to-Service Authentication: Client Credentials vs User Token Propagation
 
-1. **Cryptographic Protocol & Cipher Suite Enforcement:**
-   * **TLS 1.3 Exclusive:** The service strictly activates the `TLSv1.3` protocol (`spring.ssl.bundle.jks.server.options.enabled-protocols=TLSv1.3`), systematically eliminating legacy vulnerabilities inherent to older protocol iterations (e.g., CBC padding oracle attacks, insecure renegotiation, and legacy cipher degradation). Any client attempting connection with TLS 1.2 or plain HTTP is rejected at the handshake stage (TLS Alert 70: `protocol version` or HTTP `400 Bad Request`).
-   * **Forward Secrecy (FS):** Enforces ephemeral Diffie-Hellman key exchange (ECDHE), ensuring that historic captured session traffic cannot be decrypted even if private long-term keys are compromised in the future.
-
-2. **Public Key Infrastructure (PKI) Architecture:**
-   * **Development Certificate Authority:** Utilizes an internal X.509 Root CA (`CN=AISafe Dev CA, O=ISEP SIDIS`) with 2048-bit RSA keys and SHA-384 digital signatures.
-   * **Service Keypair & Subject Alternative Names (SAN):** Service certificate (`aircraft.p12`) contains SAN entries spanning `localhost`, `127.0.0.1`, and Docker virtual network hostnames (`aircraft`, `aircraft-1`, `aircraft-2`, `aircraft-3`), validating hostname verification without suppressing certificate warnings.
-   * **Client Truststore:** Outgoing peer requests through `HttpPeerClient` load `truststore.p12`, trusting only the shared `AISafe Dev CA`.
-
-3. **Architectural Trade-Off Analysis: Edge TLS Termination vs End-to-End TLS:**
-
-| Dimension | Edge TLS Termination (Reverse Proxy / Ingress) | End-to-End TLS (mTLS / Spring SSL Bundles) *(Adopted)* |
+| Interaction | Selected Mechanism | Rationale |
 | :--- | :--- | :--- |
-| **Trust Boundary** | Terminates at the gateway; unencrypted plaintext HTTP across internal network hops. | Cryptographic boundary extends directly into the Spring Boot container. |
-| **Zero-Trust Posture** | Vulnerable to internal packet sniffing (e.g., compromised co-located container on Docker bridge). | True **Zero-Trust**: data in transit is encrypted across all inter-service and P2P hops. |
-| **CPU Overhead** | TLS handshake and symmetric ciphering offloaded to reverse proxy (e.g., Nginx). | Handled by JVM via optimized hardware-accelerated AES-NI instructions. |
-| **Operational Simplicity** | Simpler container configuration (plain HTTP internally). | Requires certificate provisioning, keystore distribution, and SSL bundle configuration. |
-| **Defense Justification** | Appropriate for massive edge scale. | **Mandated for critical aviation systems** handling airworthiness and flight readiness data. |
+| P2P query forwarding (`aircraft-1` $\rightarrow$ `aircraft-2` `/internal/aircraft/{reg}`) | **OAuth2 Client Credentials** (`ServiceTokenProvider`) | Outbound forwarding executes with client identity (`aircraft-maintenance-service`, role `ROLE_SERVICE`), keeping end-user privileges isolated from `/internal/**` while caching short-lived access tokens cleanly. |
+| Outbox / AMQP background publishing | **OAuth2 Client Credentials** (or broker TLS identity) | Asynchronous workers execute outside any HTTP user session; end-user tokens may expire mid-retry or lack service permissions. |
+| Direct external client calls (`/api/**`, `/api/v3/**`) | **End-user OAuth2 JWT** (Keycloak) | Preserves individual user roles (`ADMIN`, `FLIGHT_PLANNER`, `MAINTENANCE_ENGINEER`, `AUDITOR`) and records `causedBy` in every persisted Event Store entry (`EventPrincipalResolver`). |
+
+### Audit Trail & Event-Sourced Accountability
+Every HTTP request is traced through `RequestTracingFilter` (MDC `traceId`, `spanId`, `requestId`, `sagaId`, `instance`) and `AuditLogFilter` (`AUDIT` logger, formatted as structured JSON when profile `observability` or `k8s` is active). In addition, every domain mutation writes an immutable `StoredAircraftEvent` stamped with `causedBy` extracted from the authenticated JWT principal.
+
+### Encryption in Transit: Private CA, Internal mTLS 1.3 & AMQPS TLS 1.3
+1. **Private Certificate Authority (WP4):** `scripts/generate-dev-certs.sh` provisions an isolated X.509 Root CA (`AISafe Dev CA`, 2048-bit RSA, **SHA-384** signatures) and issues service leaf keystores (`PKCS12`, SANs for `localhost`, `127.0.0.1`, `aircraft`, `aircraft-1..3`, `rabbitmq`, `keycloak`).
+2. **Mutual TLS (mTLS 1.3) on `/internal/**`:** When the `tls` profile is active (`application-tls.properties`), Spring SSL Bundles enforce `TLSv1.3` with `client-auth: need`, and `MtlsEnforcementFilter` explicitly verifies that requests reaching `/internal/**` carry a valid X.509 client certificate chain (returning `403` if missing).
+3. **AMQPS TLS 1.3 (RabbitMQ):** `application-tls.properties` switches broker connectivity to port `5671` with SSL enabled (`spring.rabbitmq.ssl.*`) backed by the trusted Private CA store.
+4. **Zero Secrets in Git:** `.gitignore` and `.dockerignore` strictly exclude `certs/`, `.env`, and runtime keystores; Keycloak realm exports (`keycloak/aisafe-realm.json`) and Kubernetes configs use `${...}` environment placeholders injected via Kubernetes Secrets at deploy time.
 
 ---
 
 ## 8. Verification & Empirical Validation
 
-The architecture has been empirically validated against 3 complementary verification suites:
+The architecture has been empirically validated across multiple automated and interactive suites:
 
-1. **JUnit 5, Mockito & MockMvc Automated Suite (163/163 Pass with 0 Failures):**
-   * **Domain Layer (34 tests):** Invariant protection, model compatibility, deep checklist cloning, status transitions, and lifecycle state machines.
-   * **Service Layer (31 tests):** Isolated business logic, optimistic locking conflict detection (`409 Conflict`), and analytics aggregations.
-   * **REST Controller Layer:** HTTP status codes, DTO validation, error payload compliance, and controller tests.
-   * **CQRS & Event-Driven Architecture:** `CqrsIntegrationTest` (commands, event publishing, optimistic concurrency), `RabbitMQMessagingTest` (topic routing keys, JSON serialization, and graceful degradation when broker is offline), and `FlightEventsListenerTest` (asynchronous consumption of `FlightCompletedEvent` via AMQP).
-   * **Security, Audit & RBAC Matrix (23 tests):** Role-based authorization across `ROLE_SERVICE`, `MAINTENANCE_TECHNICIAN`, `MAINTENANCE_SUPERVISOR`, `ATCC`, `ADMIN`, anonymous 401s, forged tokens, `AuditLogFilter` non-repudiation assertions, and `TlsConfigurationIntegrationTest` (validating TLS 1.3 enforcement and Dev CA verification).
-   * **Observability & Request Tracing (5 tests - `RequestTracingFilterTest`):** Propagation and generation of `X-Request-Id`, `X-Instance` injection, and SLF4J MDC cleanup preventing thread-local leakage.
-   * **Replication & P2P Client (9 tests):** Resilient HTTP peer queries, timeouts, connection refused handling, and multi-peer failover.
-   * **Multi-Instance Cluster E2E (15 tests across `TwoInstancesIntegrationTest` and `ThreeInstancesIntegrationTest`):** Launches real Spring Boot processes on dynamic ports (`ServerSocket(0)`), each with an isolated in-memory DB (`cluster_db_1`, `cluster_db_2`, `cluster_db_3`). Validates local hits, bidirectional 3-way forwarding, loop prevention (`X-Forwarded-From`), distributed tracing (`X-Request-Id`), and zero-downtime node crash resilience (High Availability).
-   * **Integration & Bootstrapping (8 tests):** End-to-end work order lifecycle and service contract conformance.
-2. **Newman / Postman Integration Collection:**
-   * Validates live endpoints on active cluster instances across both **Plain HTTP** and **HTTPS / TLS 1.3** (`8081`, `8091`), verifying local hits (`CS-TPA`), peer forwarded hits (`CS-TPX`), security boundaries, and maintenance cost aggregation.
-3. **Automated Live Cluster Demonstration (`scripts/demo-cluster.sh`):**
-   * Demonstrates the 7 primary SIDIS scenarios interactively with color-coded CLI outputs for defense presentations (supporting both `--tls` and standard HTTP).
+1. **JUnit 5, Mockito & MockMvc Automated Suite (182/182 Pass with 0 Failures):**
+   * **Event Sourcing & Temporal Queries (`AircraftEventStoreTest`, `AircraftV3ControllerTest`):** Append-only stream optimistic concurrency, $N=6$ snapshots, in-memory `AircraftEventUpcaster`, `GET /api/v3/aircraft/{id}/state?at=...`, immutable audit events (`causedBy`), and full CQRS `projections/rebuild`.
+   * **SFO Step T3 & Isolation (`AircraftReservationServiceTest`):** Enforces $38\text{ min}$ turnaround buffers, semantic `PENDING` locks, pessimistic locking under concurrent race simulations, maintenance conflict rejection, and idempotent `ReleaseAircraft`.
+   * **OAuth2 / Keycloak & A3 RBAC (`OAuth2KeycloakSecurityTest`, `SecurityIntegrationTest`, `TlsConfigurationIntegrationTest`):** Local RS256 JWKS verification (valid, bad `aud`, bad `iss`, expired, forged signature), Client Credentials token caching, full A3 RBAC matrix (`ADMIN`, `FLIGHT_PLANNER`, `MAINTENANCE_ENGINEER`, `AUDITOR`, `SERVICE`), Private CA PKI generation, and TLS 1.3 mTLS handshake verification.
+   * **Observability & Container Readiness (`ObservabilityReadinessTest`, `RequestTracingFilterTest`):** `/actuator/health/liveness`, `/actuator/health/readiness`, `/actuator/prometheus` histogram scraping, `/v3/api-docs` OpenAPI 3.0.0, `X-Saga-Id` propagation, and structured JSON logging (`observability` profile).
+   * **CQRS, Outbox & Multi-Instance Replication (`CqrsIntegrationTest`, `OutboxIntegrationTest`, `RabbitMQMessagingTest`, `TwoInstancesIntegrationTest`, `ThreeInstancesIntegrationTest`):** Transactional Outbox confirms, AMQP DLQ handling, multi-node forwarding, loop prevention (`X-Forwarded-From`), and node crash resilience.
+2. **Newman / Postman Collection (`postman/aircraft-maintenance.postman_collection.json`):**
+   * Validates HTTP and HTTPS/TLS 1.3 flows including A3 `/api/v3/aircraft/**` temporal queries, `R2` fields (`minRunwayLengthMeters`, `certificationCategory`), RBAC enforcement, and Actuator Prometheus/health endpoints.
+3. **CI Pipeline (`.github/workflows/ci.yml`):**
+   * Generates ephemeral test PKI certs at build time, executes all tests, packages the Spring Boot JAR, and verifies that the multi-stage Docker image enforces non-root execution (`USER 1001:1001`).

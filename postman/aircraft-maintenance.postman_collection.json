@@ -472,6 +472,257 @@
           ]
         }
       ]
+    },
+    {
+      "name": "06 Assignment 3 (Event Sourcing v3, R2, RBAC & Observability)",
+      "item": [
+        {
+          "name": "Actuator Liveness & Readiness Probes",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{instance1}}/actuator/health/readiness",
+              "host": ["{{instance1}}"],
+              "path": ["actuator", "health", "readiness"]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test(\"Readiness is 200 UP\", () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(pm.response.json().status).to.eql(\"UP\");",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ]
+        },
+        {
+          "name": "Actuator Prometheus Metrics",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{instance1}}/actuator/prometheus",
+              "host": ["{{instance1}}"],
+              "path": ["actuator", "prometheus"]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test(\"Prometheus metrics exposed\", () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(pm.response.text()).to.include(\"http_server_requests_seconds\");",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ]
+        },
+        {
+          "name": "Internal Contract includes R2 Runway & Certification Specs",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{serviceToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{instance1}}/internal/aircraft/CS-TPA",
+              "host": ["{{instance1}}"],
+              "path": ["internal", "aircraft", "CS-TPA"]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test(\"Returns R2 specs (minRunwayLengthMeters & certificationCategory)\", () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  var body = pm.response.json();",
+                  "  pm.expect(body.model.minRunwayLengthMeters).to.be.above(0);",
+                  "  pm.expect(body.model.certificationCategory).to.be.a(\"string\");",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ]
+        },
+        {
+          "name": "V3 List Event-Sourced Aircraft Read Views",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{instance1}}/api/v3/aircraft",
+              "host": ["{{instance1}}"],
+              "path": ["api", "v3", "aircraft"]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test(\"Status is 200 array\", () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(Array.isArray(pm.response.json())).to.be.true;",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ]
+        },
+        {
+          "name": "V3 Immutable Audit Event Stream (CS-TPA)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{instance1}}/api/v3/aircraft/CS-TPA/events",
+              "host": ["{{instance1}}"],
+              "path": ["api", "v3", "aircraft", "CS-TPA", "events"]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test(\"Event stream contains causedBy and schemaVersion\", () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  var events = pm.response.json();",
+                  "  pm.expect(events.length).to.be.above(0);",
+                  "  pm.expect(events[0].causedBy).to.exist;",
+                  "  pm.expect(events[0].schemaVersion).to.be.above(0);",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ]
+        },
+        {
+          "name": "V3 Temporal State Query (at=2030-01-01T00:00:00Z)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{instance1}}/api/v3/aircraft/CS-TPA/state?at=2030-01-01T00:00:00Z",
+              "host": ["{{instance1}}"],
+              "path": ["api", "v3", "aircraft", "CS-TPA", "state"],
+              "query": [
+                {
+                  "key": "at",
+                  "value": "2030-01-01T00:00:00Z"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test(\"Temporal state reconstructed\", () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(pm.response.json().registrationNumber).to.eql(\"CS-TPA\");",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ]
+        },
+        {
+          "name": "V3 Projection Rebuild Denied for Non-Admin/Supervisor (403)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{userToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{instance1}}/api/v3/aircraft/projections/rebuild",
+              "host": ["{{instance1}}"],
+              "path": ["api", "v3", "aircraft", "projections", "rebuild"]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test(\"Status is 403 Forbidden\", () => pm.response.to.have.status(403));"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ]
+        },
+        {
+          "name": "V3 Rebuild CQRS Read Projections (Admin 200)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{instance1}}/api/v3/aircraft/projections/rebuild",
+              "host": ["{{instance1}}"],
+              "path": ["api", "v3", "aircraft", "projections", "rebuild"]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test(\"Projections rebuilt\", () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(pm.response.json().status).to.eql(\"REBUILT\");",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ]
+        }
+      ]
     }
   ]
 }

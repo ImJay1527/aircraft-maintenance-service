@@ -1,7 +1,7 @@
 # Aircraft & Maintenance Service (`aircraft-maintenance-service`)
 
 **AISafe Flight Management System** – Distributed Microservice Architecture  
-*Sistemas Distribuídos (LETI-SIDIS 2026/2027) – Assignment 1*  
+*Sistemas Distribuídos (LETI-SIDIS 2026/2027) – Assignments 1–3 (Group 8)*  
 **Author**: André (1240567)  
 **Professor**: Orlando Sousa  
 
@@ -35,11 +35,16 @@ The system architecture is grounded in foundational distributed systems theory:
    * Correlation ID (`X-Request-Id`) propagated across all inter-service and peer requests.
    * Lineage headers `X-Instance` (answering node) and `X-Data-Source: local | peer` declare execution provenance.
    * Injected into SLF4J **Mapped Diagnostic Context (MDC)** for centralized log aggregation.
-6. **Zero-Trust Security & RBAC:**
-   * Cryptographically signed stateless JWT (HMAC-SHA256).
-   * Inter-service boundary (`/internal/**`) strictly requires `ROLE_SERVICE`. End-user tokens receive HTTP `403 Forbidden`.
-   * Public APIs (`/api/**`) protected via Role-Based Access Control (`AIRCRAFT_MECHANIC`, `MAINTENANCE_TECHNICIAN`, `MAINTENANCE_SUPERVISOR`, `ADMIN`).
-   * Non-repudiation audit logging via `AuditLogFilter` to dedicated `AUDIT` logger.
+6. **Zero-Trust Security & RBAC (WP4):**
+   * Supports **Keycloak / OAuth2 Resource Server** (RS256 local JWT validation with `issuer`, `audience=aisafe-services`, `exp`) via profile `oauth2`, and **OAuth2 Client Credentials** (`ServiceTokenProvider`) for service-to-service calls.
+   * Inter-service boundary (`/internal/**`) strictly requires `ROLE_SERVICE` (plus valid mTLS 1.3 client cert when `tls` profile is active); RabbitMQ connections support **AMQPS TLS 1.3**.
+   * Public APIs (`/api/**`, `/api/v3/**`) protected via RBAC (`ADMIN`, `FLIGHT_PLANNER`, `MAINTENANCE_ENGINEER`, `AUDITOR` read-only, plus backward-compatible A1/A2 roles).
+   * Immutable Event Store records (`causedBy` principal) and `AuditLogFilter` (`AUDIT` logger) provide non-repudiation audit trails.
+7. **Event Sourcing, CQRS Projections & SFO T3 Engine (WP1, Group 8):**
+   * Append-only event stream (`aircraft_events`) with optimistic concurrency, snapshots every **$N = 6$ events**, in-memory event schema upcasting, and temporal state reconstruction (`/api/v3/aircraft/{id}/state?at=...`).
+   * `AircraftReservationService` enforces Group 8 **$38\text{ min}$** turnaround buffers, semantic `PENDING` locks, and R2 model specs (`minRunwayLengthMeters`, `certificationCategory`).
+8. **Observability & Container Hardening (WP2 & WP5):**
+   * Non-root multi-stage container (`USER 1001:1001`), Kubernetes liveness/readiness probes, `/actuator/prometheus` p50/p95/p99 histograms, OpenTelemetry OTLP tracing, and structured JSON logging (`observability` profile).
 
 ---
 
@@ -86,18 +91,27 @@ Builds multi-stage Docker images (Temurin 21) and orchestrates 3 instances with 
 ./scripts/run-docker.sh down
 ```
 
-### Option C: Single Instance via Maven
+### Option C: Single Instance via Maven (Including Assignment 3 Profiles)
 ```bash
 export JAVA_HOME=/home/andrepm2004/.jdks/corretto-21.0.12.1
+
+# Default local profile:
 ./mvnw spring-boot:run
+
+# Generate local Private CA & PKI certificates (never committed to Git):
+FORCE_LOCAL=1 ./scripts/generate-dev-certs.sh
+
+# Run with TLS 1.3 mTLS + AMQPS, Keycloak OAuth2, and Observability (JSON logs + OTel + Prometheus):
+./mvnw spring-boot:run -Dspring-boot.run.profiles=tls,oauth2,observability
 ```
+Keycloak realm import configuration is provided in `keycloak/aisafe-realm.json` (credentials injected via environment variables / Kubernetes Secrets).
 
 ---
 
 ## 5. Live Demonstration & Verification
 
 ### 1. Interactive Cluster Demonstration Script
-With instances running, execute the automated demonstration script to validate all 7 distributed scenarios live:
+With instances running, execute the automated demonstration script to validate distributed scenarios live:
 ```bash
 # HTTP:
 ./scripts/demo-cluster.sh
@@ -107,11 +121,12 @@ With instances running, execute the automated demonstration script to validate a
 ```
 *Outputs color-coded validation of Local Hit, P2P Forwarding, Reverse Forwarding, Loop Prevention, Security Boundary, and Maintenance Reports.*
 
-### 2. JUnit Automated Test Suite (163 Tests)
+### 2. JUnit Automated Test Suite (182 Tests)
 ```bash
+FORCE_LOCAL=1 ./scripts/generate-dev-certs.sh
 ./mvnw clean test
 ```
-*Executes automated unit and integration tests covering domain invariants, MockMvc controllers, security filters, 3-instance cluster replication, high availability, peer forwarding, CQRS command handlers, and RabbitMQ messaging & listeners.*
+*Executes 182 unit and integration tests covering Event Sourcing (N=6 snapshots, temporal queries, upcasting, CQRS rebuild), SFO Step T3 (38-min turnaround & isolation), OAuth2/Keycloak JWKS & RBAC matrix, TLS 1.3 mTLS, Observability probes/Prometheus, 3-instance cluster replication, Outbox, and RabbitMQ messaging.*
 
 ### 3. Newman / Postman Collection
 ```bash
@@ -121,13 +136,15 @@ npx -y newman run postman/aircraft-maintenance.postman_collection.json -e postma
 # HTTPS / TLS 1.3 (verifying trusted CA certificate):
 npx -y newman run postman/aircraft-maintenance.postman_collection.json -e postman/local-https.postman_environment.json --ssl-extra-ca-certs certs/ca.crt
 ```
-*Validates full contract compliance and RBAC security against active cluster instances.*
+*Validates full contract compliance, Assignment 3 `/api/v3/aircraft/**` Event Sourcing endpoints, R2 aircraft specifications, Actuator probes/Prometheus, and RBAC security.*
 
 ---
 
 ## 6. Project Documentation Index
 
-* [docs/architecture.md](docs/architecture.md): **Comprehensive Architectural & Distributed Design Document** (Theoretical foundations, 8 Fallacies, CAP/PACELC trade-offs, Kruchten's 4+1 views, FURPS+, and ADRs).
+* [docs/architecture.md](docs/architecture.md): **Comprehensive Architectural & Distributed Design Document** (Group 8 parameters & variants, ISO/IEC 25010:2023 Q0 scenarios, ADRs 1–13, Kruchten's 4+1 views, WP4 security & PKI architecture).
 * [docs/C4-Model.md](docs/C4-Model.md): **C4+1 Model Diagrams** (Context, Container, Component, Deployment, and Sequence diagrams).
 * [docs/service-contracts.md](docs/service-contracts.md): **Inter-Service REST Contract Agreement** (Shared across all 3 microservices).
-* [requests.http](requests.http): **IntelliJ HTTP Client Requests** for manual API execution.
+* [catalog-info.yaml](catalog-info.yaml): **Backstage Service Catalogue Descriptor**.
+* [keycloak/aisafe-realm.json](keycloak/aisafe-realm.json): **Keycloak Realm Export** (`aisafe`, RBAC roles, service accounts, and audience mapper).
+* [requests.http](requests.http): **IntelliJ HTTP Client Requests** for manual API and `/api/v3/aircraft/**` execution.
