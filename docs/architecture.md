@@ -788,7 +788,7 @@ Every HTTP request is traced through `RequestTracingFilter` (MDC `traceId`, `spa
 
 ### Encryption in Transit: Private CA, Internal mTLS 1.3 & AMQPS TLS 1.3
 1. **Private Certificate Authority (WP4):** `scripts/generate-dev-certs.sh` provisions an isolated X.509 Root CA (`AISafe Dev CA`, 2048-bit RSA, **SHA-384** signatures) and issues service leaf keystores (`PKCS12`, SANs for `localhost`, `127.0.0.1`, `aircraft`, `aircraft-1..3`, `rabbitmq`, `keycloak`).
-2. **Mutual TLS (mTLS 1.3) on `/internal/**`:** When the `tls` profile is active (`application-tls.properties`), Spring SSL Bundles enforce `TLSv1.3` with `client-auth: need`, and `MtlsEnforcementFilter` explicitly verifies that requests reaching `/internal/**` carry a valid X.509 client certificate chain (returning `403` if missing).
+2. **Mutual TLS (mTLS 1.3) on `/internal/**`:** When the `tls` profile is active (`application-tls.properties`), Spring SSL Bundles enforce `TLSv1.3` with `client-auth: want` (allowing external `/api/**` clients and Kubernetes HTTPS probes), while `MtlsEnforcementFilter` explicitly requires a verified X.509 client certificate chain on every `/internal/**` request (returning `403` if missing).
 3. **AMQPS TLS 1.3 (RabbitMQ):** `application-tls.properties` switches broker connectivity to port `5671` with SSL enabled (`spring.rabbitmq.ssl.*`) backed by the trusted Private CA store.
 4. **Zero Secrets in Git:** `.gitignore` and `.dockerignore` strictly exclude `certs/`, `.env`, and runtime keystores; Keycloak realm exports (`keycloak/aisafe-realm.json`) and Kubernetes configs use `${...}` environment placeholders injected via Kubernetes Secrets at deploy time.
 

@@ -1,0 +1,25 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: aircraft-maintenance-config
+  namespace: aisafe
+  labels:
+    app: aircraft-maintenance-service
+data:
+  SPRING_PROFILES_ACTIVE: "postgres,tls,oauth2,observability"
+  PORT: "8081"
+  DB_URL: "jdbc:postgresql://aircraft-db:5432/aircraft"
+  DDL_AUTO: "update"
+  MIN_TURNAROUND_MINUTES: "38"
+  EVENT_SNAPSHOT_INTERVAL: "6"
+  RABBITMQ_HOST: "rabbitmq"
+  RABBITMQ_PORT: "5671"
+  RABBITMQ_LISTENER_AUTO_STARTUP: "true"
+  KEYCLOAK_ISSUER_URI: "http://keycloak:8080/realms/aisafe"
+  KEYCLOAK_JWK_SET_URI: "http://keycloak:8080/realms/aisafe/protocol/openid-connect/certs"
+  KEYCLOAK_TOKEN_URI: "http://keycloak:8080/realms/aisafe/protocol/openid-connect/token"
+  OAUTH2_AUDIENCE: "aisafe-services"
+  OAUTH2_CLIENT_ID: "aircraft-maintenance-service"
+  OTEL_EXPORTER_OTLP_ENDPOINT: "http://jaeger:4318/v1/traces"
+  SSL_KEYSTORE: "file:/etc/aisafe/certs/aircraft.p12"
+  SSL_TRUSTSTORE: "file:/etc/aisafe/certs/truststore.p12"

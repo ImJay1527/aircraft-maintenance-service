@@ -410,3 +410,137 @@ sequenceDiagram
     SVC->>PUB: publish(AircraftStatusChangedEvent("CS-TPA", "AVAILABLE"))
     PUB-->>RMQ: BasicPublish("aisafe.events", "aircraft.status.changed", event)
 ```
+
+---
+
+## Assignment 3 Extensions (Event Sourcing, T3 Saga Engine, Zero-Trust Security & Kubernetes)
+
+### Level 3 Extension: Event Sourcing, Security & SFO T3 Components
+
+```mermaid
+%% C4 Level 3 - Assignment 3 Extension Inside aircraft-maintenance-service
+flowchart TB
+    classDef sec fill:#b45309,stroke:#78350f,color:#fff;
+    classDef ctrl fill:#1168bd,stroke:#0b4884,color:#fff;
+    classDef es fill:#6d28d9,stroke:#4c1d95,color:#fff;
+    classDef saga fill:#0f766e,stroke:#115e59,color:#fff;
+    classDef db fill:#1e3a8a,stroke:#172554,color:#fff,shape:cylinder;
+
+    extKC["Keycloak Realm 'aisafe'<br/>(RS256 JWKS & Token Endpoint)"]:::sec
+    sharedDb[("Shared Aircraft PostgreSQL<br/>(Shared Across Replicas - ADR-9)")]:::db
+
+    subgraph SecurityLayer["WP4 Zero-Trust Filter Chain"]
+        mtls["MtlsEnforcementFilter<br/>(Requires Private CA Cert on /internal/**)"]:::sec
+        oauth["OAuth2ResourceServerConfig<br/>(NimbusJwtDecoder + Audience + RBAC)"]:::sec
+        tokProv["ServiceTokenProvider<br/>(OAuth2 Client Credentials Grant)"]:::sec
+    end
+
+    subgraph V3_ES["WP1 c - Event Sourcing & CQRS v3"]
+        cV3["AircraftV3Controller<br/>(/api/v3/aircraft/**, state?at=, events, rebuild)"]:::ctrl
+        esStore["AircraftEventStore<br/>(Append-only stream, OCC, N=6 Snapshots)"]:::es
+        upcaster["AircraftEventUpcaster<br/>(In-memory schemaVersion upgrade)"]:::es
+        projSvc["AircraftProjectionService<br/>(Builds & rebuilds AircraftReadView)"]:::es
+        principal["EventPrincipalResolver<br/>(Extracts JWT causedBy principal)"]:::es
+    end
+
+    subgraph SagaT3["WP1 a - SFO Step T3 Engine (38-min Turnaround)"]
+        resSvc["AircraftReservationService<br/>(PENDING Semantic Lock + 38m Turnaround)"]:::saga
+    end
+
+    cV3 --> esStore
+    cV3 --> projSvc
+    esStore --> upcaster
+    esStore --> principal
+    resSvc --> esStore
+    esStore --> sharedDb
+    projSvc --> sharedDb
+    resSvc --> sharedDb
+    oauth -.->|"JWKS Cache"| extKC
+    tokProv -->|"Client Credentials"| extKC
+```
+
+---
+
+### Level 4 Extension: Kubernetes Deployment View (Assignment 3, WP2/WP4/WP5)
+
+```mermaid
+%% C4 Level 4 - Assignment 3 Kubernetes Deployment View
+flowchart TB
+    classDef app fill:#0284c7,stroke:#0369a1,color:#fff;
+    classDef db fill:#16a34a,stroke:#15803d,color:#fff;
+    classDef sec fill:#b45309,stroke:#78350f,color:#fff;
+    classDef obs fill:#7c3aed,stroke:#5b21b6,color:#fff;
+    classDef rmq fill:#c2410c,stroke:#9a3412,color:#fff;
+
+    subgraph K8s["Kubernetes Namespace: aisafe"]
+        subgraph Replicas["Deployment: aircraft-maintenance-service (replicas: 2, UID 1001)"]
+            pod1["Pod aircraft-maintenance-1<br/>Probes: /actuator/health/liveness & readiness<br/>TLS 1.3 + OAuth2 + JSON Logs"]:::app
+            pod2["Pod aircraft-maintenance-2<br/>Probes: /actuator/health/liveness & readiness<br/>TLS 1.3 + OAuth2 + JSON Logs"]:::app
+        end
+
+        dbSvc[("StatefulSet: aircraft-db<br/>PostgreSQL 16 (Shared Event Store & Saga Locks)")]:::db
+        cm["ConfigMap & Secret<br/>(PKI aircraft.p12 / truststore.p12 + Env Vars)"]:::sec
+        kc["Keycloak (Realm: aisafe)"]:::sec
+        rmq["RabbitMQ (AMQPS TLS 1.3 :5671)"]:::rmq
+        obs["Prometheus + Grafana + Jaeger OTLP (:4318) + Loki"]:::obs
+    end
+
+    pod1 -->|"JDBC Shared Event Store"| dbSvc
+    pod2 -->|"JDBC Shared Event Store"| dbSvc
+    pod1 <-->|"mTLS /internal/**"| pod2
+    Replicas -.->|"Secret & ConfigMap Mount"| cm
+    Replicas -.->|"JWKS / Client Credentials"| kc
+    Replicas -.->|"AMQPS 5671"| rmq
+    Replicas -.->|"Metrics & OTLP Traces"| obs
+```
+
+---
+
+### Scenario 4: Event Sourcing, Snapshot Interval ($N=6$) & Temporal Replay
+
+```mermaid
+%% Sequence Diagram: Event Store Append, Snapshot Creation (N=6), and Temporal Query
+sequenceDiagram
+    autonumber
+    participant Client as AUDITOR / FLIGHT_PLANNER (JWT)
+    participant V3 as AircraftV3Controller
+    participant ES as AircraftEventStore
+    participant UP as AircraftEventUpcaster
+    participant DB as Shared Event Store (PostgreSQL)
+
+    Client->>V3: GET /api/v3/aircraft/CS-TPA/state?at=2026-12-01T12:00:00Z
+    V3->>ES: loadStateAt("CS-TPA", targetInstant)
+    ES->>DB: SELECT latest snapshot WHERE stream_id='CS-TPA' AND created_at <= at ORDER BY version DESC LIMIT 1
+    DB-->>ES: Snapshot (or empty if timestamp precedes snapshot)
+    ES->>DB: SELECT events WHERE stream_id='CS-TPA' AND version > snapshotVersion AND occurred_at <= at
+    DB-->>ES: Ordered StoredAircraftEvent rows
+    ES->>UP: upcast(eventType, schemaVersion, payload)
+    UP-->>ES: Canonical event payload
+    ES-->>V3: Reconstructed AircraftState (status, version, causedBy)
+    V3-->>Client: 200 OK (AircraftStateResponseDTO)
+```
+
+---
+
+### Scenario 5: SFO Step T3 Aircraft Reservation ($38\text{ min}$ Turnaround & Countermeasures)
+
+```mermaid
+%% Sequence Diagram: Concurrent T3 Aircraft Reservation with Semantic & Pessimistic Locking
+sequenceDiagram
+    autonumber
+    participant SAGA as SFO T3 Caller / Handler
+    participant RES as AircraftReservationService
+    participant DB as Shared Aircraft DB
+    participant ES as AircraftEventStore
+
+    SAGA->>RES: reserveForSaga(sagaId, "CS-TPA", departure, arrival, "saga-orchestrator")
+    RES->>DB: SELECT aircraft FOR UPDATE (Pessimistic Lock)
+    RES->>DB: Verify status == AVAILABLE & no maintenance/reservation overlap within +/- 38 min
+    alt Aircraft available & turnaround >= 38 min
+        RES->>DB: INSERT AircraftReservation (status=PENDING, sagaId)
+        RES->>ES: appendEvent("CS-TPA", expectedVersion, AircraftReserved, principal)
+        RES-->>SAGA: Reservation RESERVED (Semantic Lock PENDING active)
+    else Overlap < 38 min or UNDER_MAINTENANCE
+        RES-->>SAGA: Rejected -> Triggers SFO Compensation
+    end
+```
