@@ -1,0 +1,125 @@
+{
+  "realm": "aisafe",
+  "enabled": true,
+  "sslRequired": "external",
+  "registrationAllowed": false,
+  "accessTokenLifespan": 900,
+  "roles": {
+    "realm": [
+      { "name": "ADMIN", "description": "Full administrative access across AISafe services" },
+      { "name": "FLIGHT_PLANNER", "description": "Schedules flights and reads aircraft/airport readiness" },
+      { "name": "MAINTENANCE_ENGINEER", "description": "Manages aircraft maintenance templates, records and status" },
+      { "name": "AUDITOR", "description": "Read-only access including immutable aircraft event history" },
+      { "name": "SERVICE", "description": "Internal service-to-service client credentials role" }
+    ]
+  },
+  "clients": [
+    {
+      "clientId": "aisafe-public-cli",
+      "enabled": true,
+      "publicClient": true,
+      "directAccessGrantsEnabled": true,
+      "standardFlowEnabled": true,
+      "serviceAccountsEnabled": false,
+      "protocol": "openid-connect",
+      "protocolMappers": [
+        {
+          "name": "aisafe-services-audience",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "config": {
+            "included.custom.audience": "aisafe-services",
+            "id.token.claim": "false",
+            "access.token.claim": "true"
+          }
+        }
+      ]
+    },
+    {
+      "clientId": "aircraft-maintenance-service",
+      "enabled": true,
+      "publicClient": false,
+      "secret": "${OAUTH2_CLIENT_SECRET}",
+      "standardFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": true,
+      "protocol": "openid-connect",
+      "protocolMappers": [
+        {
+          "name": "aisafe-services-audience",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "config": {
+            "included.custom.audience": "aisafe-services",
+            "id.token.claim": "false",
+            "access.token.claim": "true"
+          }
+        }
+      ]
+    },
+    {
+      "clientId": "flight-operations-service",
+      "enabled": true,
+      "publicClient": false,
+      "secret": "${FLIGHTOPS_OAUTH2_CLIENT_SECRET}",
+      "standardFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": true,
+      "protocol": "openid-connect",
+      "protocolMappers": [
+        {
+          "name": "aisafe-services-audience",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "config": {
+            "included.custom.audience": "aisafe-services",
+            "id.token.claim": "false",
+            "access.token.claim": "true"
+          }
+        }
+      ]
+    },
+    {
+      "clientId": "airports-routes-service",
+      "enabled": true,
+      "publicClient": false,
+      "secret": "${AIRPORTS_OAUTH2_CLIENT_SECRET}",
+      "standardFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": true,
+      "protocol": "openid-connect",
+      "protocolMappers": [
+        {
+          "name": "aisafe-services-audience",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "config": {
+            "included.custom.audience": "aisafe-services",
+            "id.token.claim": "false",
+            "access.token.claim": "true"
+          }
+        }
+      ]
+    }
+  ],
+  "users": [
+    {
+      "username": "service-account-aircraft-maintenance-service",
+      "enabled": true,
+      "serviceAccountClientId": "aircraft-maintenance-service",
+      "realmRoles": ["SERVICE"]
+    },
+    {
+      "username": "service-account-flight-operations-service",
+      "enabled": true,
+      "serviceAccountClientId": "flight-operations-service",
+      "realmRoles": ["SERVICE"]
+    },
+    {
+      "username": "service-account-airports-routes-service",
+      "enabled": true,
+      "serviceAccountClientId": "airports-routes-service",
+      "realmRoles": ["SERVICE"]
+    }
+  ]
+}

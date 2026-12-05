@@ -49,7 +49,7 @@ public class MaintenanceRecordController {
         @ApiResponse(responseCode = "404", description = "Aircraft or template not found"),
         @ApiResponse(responseCode = "409", description = "Aircraft is already UNDER_MAINTENANCE")
     })
-    @PreAuthorize("hasRole('MAINTENANCE_TECHNICIAN')")
+    @PreAuthorize("hasAnyRole('ADMIN', 'MAINTENANCE_ENGINEER', 'MAINTENANCE_TECHNICIAN')")
     @PostMapping
     public ResponseEntity<MaintenanceRecordResponseDTO> createRecord(
             @Valid @RequestBody CreateMaintenanceRecordDTO dto) {
@@ -76,7 +76,7 @@ public class MaintenanceRecordController {
         @ApiResponse(responseCode = "403", description = "Access denied"),
         @ApiResponse(responseCode = "404", description = "No record found with the given id")
     })
-    @PreAuthorize("hasAnyRole('MAINTENANCE_TECHNICIAN', 'MAINTENANCE_SUPERVISOR', 'ATCC')")
+    @PreAuthorize("hasAnyRole('ADMIN', 'AUDITOR', 'FLIGHT_PLANNER', 'MAINTENANCE_ENGINEER', 'MAINTENANCE_TECHNICIAN', 'MAINTENANCE_SUPERVISOR', 'ATCC')")
     @GetMapping("/{id}")
     public ResponseEntity<MaintenanceRecordResponseDTO> getRecordById(@PathVariable Long id) {
         MaintenanceRecord record = recordService.getRecordById(id);
@@ -90,7 +90,7 @@ public class MaintenanceRecordController {
         @ApiResponse(responseCode = "403", description = "Access denied"),
         @ApiResponse(responseCode = "404", description = "No aircraft found with the given registration number")
     })
-    @PreAuthorize("hasAnyRole('MAINTENANCE_TECHNICIAN', 'MAINTENANCE_SUPERVISOR', 'ATCC')")
+    @PreAuthorize("hasAnyRole('ADMIN', 'AUDITOR', 'FLIGHT_PLANNER', 'MAINTENANCE_ENGINEER', 'MAINTENANCE_TECHNICIAN', 'MAINTENANCE_SUPERVISOR', 'ATCC')")
     @GetMapping("/aircraft/{registrationNumber}")
     public ResponseEntity<List<MaintenanceRecordResponseDTO>> getRecordsForAircraft(
             @PathVariable String registrationNumber) {
@@ -105,7 +105,7 @@ public class MaintenanceRecordController {
         @ApiResponse(responseCode = "401", description = "Authentication required"),
         @ApiResponse(responseCode = "403", description = "Access denied")
     })
-    @PreAuthorize("hasRole('ATCC')")
+    @PreAuthorize("hasAnyRole('ADMIN', 'AUDITOR', 'FLIGHT_PLANNER', 'ATCC')")
     @GetMapping("/reports/total-hours")
     public ResponseEntity<List<MaintenanceHoursSummaryDTO>> getTotalMaintenanceHours() {
         List<MaintenanceHoursSummaryDTO> result = recordService.getTotalMaintenanceHoursPerAircraft()
@@ -124,7 +124,7 @@ public class MaintenanceRecordController {
         @ApiResponse(responseCode = "404", description = "Record not found"),
         @ApiResponse(responseCode = "409", description = "Record not in PLANNED status or version conflict")
     })
-    @PreAuthorize("hasRole('MAINTENANCE_TECHNICIAN')")
+    @PreAuthorize("hasAnyRole('ADMIN', 'MAINTENANCE_ENGINEER', 'MAINTENANCE_TECHNICIAN')")
     @PatchMapping("/{id}/start")
     public ResponseEntity<MaintenanceRecordResponseDTO> startRecord(
             @PathVariable Long id,
@@ -143,7 +143,7 @@ public class MaintenanceRecordController {
         @ApiResponse(responseCode = "404", description = "Record not found"),
         @ApiResponse(responseCode = "409", description = "Record not in IN_PROGRESS status or version conflict")
     })
-    @PreAuthorize("hasRole('MAINTENANCE_TECHNICIAN')")
+    @PreAuthorize("hasAnyRole('ADMIN', 'MAINTENANCE_ENGINEER', 'MAINTENANCE_TECHNICIAN')")
     @PatchMapping("/{id}/complete")
     public ResponseEntity<MaintenanceRecordResponseDTO> completeRecord(
             @PathVariable Long id,
@@ -169,7 +169,7 @@ public class MaintenanceRecordController {
         @ApiResponse(responseCode = "404", description = "Record not found"),
         @ApiResponse(responseCode = "409", description = "Record already completed or canceled or version conflict")
     })
-    @PreAuthorize("hasRole('MAINTENANCE_TECHNICIAN')")
+    @PreAuthorize("hasAnyRole('ADMIN', 'MAINTENANCE_ENGINEER', 'MAINTENANCE_TECHNICIAN')")
     @PatchMapping("/{id}/cancel")
     public ResponseEntity<MaintenanceRecordResponseDTO> cancelRecord(
             @PathVariable Long id,
@@ -190,7 +190,7 @@ public class MaintenanceRecordController {
         @ApiResponse(responseCode = "401", description = "Authentication required"),
         @ApiResponse(responseCode = "403", description = "Access denied")
     })
-    @PreAuthorize("hasAnyRole('MAINTENANCE_TECHNICIAN', 'MAINTENANCE_SUPERVISOR', 'ATCC')")
+    @PreAuthorize("hasAnyRole('ADMIN', 'AUDITOR', 'FLIGHT_PLANNER', 'MAINTENANCE_ENGINEER', 'MAINTENANCE_TECHNICIAN', 'MAINTENANCE_SUPERVISOR', 'ATCC')")
     @GetMapping("/search")
     public ResponseEntity<List<MaintenanceRecordResponseDTO>> searchRecords(
             @RequestParam(required = false) String registrationNumber,
@@ -208,7 +208,7 @@ public class MaintenanceRecordController {
         @ApiResponse(responseCode = "401", description = "Authentication required"),
         @ApiResponse(responseCode = "403", description = "Access denied")
     })
-    @PreAuthorize("hasRole('MAINTENANCE_SUPERVISOR')")
+    @PreAuthorize("hasAnyRole('ADMIN', 'AUDITOR', 'MAINTENANCE_ENGINEER', 'MAINTENANCE_SUPERVISOR')")
     @GetMapping("/ongoing")
     public ResponseEntity<List<MaintenanceRecordResponseDTO>> getOngoingActivities() {
         List<MaintenanceRecord> records = recordService.getOngoingActivities();
@@ -221,7 +221,7 @@ public class MaintenanceRecordController {
         @ApiResponse(responseCode = "401", description = "Authentication required"),
         @ApiResponse(responseCode = "403", description = "Access denied")
     })
-    @PreAuthorize("hasRole('ATCC')")
+    @PreAuthorize("hasAnyRole('ADMIN', 'AUDITOR', 'FLIGHT_PLANNER', 'ATCC')")
     @GetMapping("/reports/cost-per-aircraft")
     public ResponseEntity<List<MaintenanceCostSummaryDTO>> getCostReportPerAircraft() {
         List<MaintenanceCostSummaryDTO> result = recordService.getCostReportPerAircraft()
@@ -237,7 +237,7 @@ public class MaintenanceRecordController {
         @ApiResponse(responseCode = "401", description = "Authentication required"),
         @ApiResponse(responseCode = "403", description = "Access denied")
     })
-    @PreAuthorize("hasRole('ATCC')")
+    @PreAuthorize("hasAnyRole('ADMIN', 'AUDITOR', 'FLIGHT_PLANNER', 'ATCC')")
     @GetMapping("/reports/cost-per-model")
     public ResponseEntity<List<MaintenanceCostSummaryDTO>> getCostReportPerAircraftModel() {
         List<MaintenanceCostSummaryDTO> result = recordService.getCostReportPerAircraftModel()
@@ -253,7 +253,7 @@ public class MaintenanceRecordController {
         @ApiResponse(responseCode = "401", description = "Authentication required"),
         @ApiResponse(responseCode = "403", description = "Access denied")
     })
-    @PreAuthorize("hasRole('MAINTENANCE_SUPERVISOR')")
+    @PreAuthorize("hasAnyRole('ADMIN', 'AUDITOR', 'MAINTENANCE_ENGINEER', 'MAINTENANCE_SUPERVISOR')")
     @GetMapping("/reports/avg-turnaround")
     public ResponseEntity<List<MaintenanceTurnaroundSummaryDTO>> getAverageTurnaround() {
         List<MaintenanceTurnaroundSummaryDTO> result = recordService.getAverageTurnaroundPerAircraftModel()
@@ -269,7 +269,7 @@ public class MaintenanceRecordController {
         @ApiResponse(responseCode = "401", description = "Authentication required"),
         @ApiResponse(responseCode = "403", description = "Access denied")
     })
-    @PreAuthorize("hasRole('ATCC')")
+    @PreAuthorize("hasAnyRole('ADMIN', 'AUDITOR', 'FLIGHT_PLANNER', 'ATCC')")
     @GetMapping("/alerts/due-by-date")
     public ResponseEntity<List<MaintenanceRecordResponseDTO>> getAlertsDueByDate() {
         List<MaintenanceRecord> records = recordService.getAlertsDueByDate();
@@ -282,7 +282,7 @@ public class MaintenanceRecordController {
         @ApiResponse(responseCode = "401", description = "Authentication required"),
         @ApiResponse(responseCode = "403", description = "Access denied")
     })
-    @PreAuthorize("hasRole('ATCC')")
+    @PreAuthorize("hasAnyRole('ADMIN', 'AUDITOR', 'FLIGHT_PLANNER', 'ATCC')")
     @GetMapping("/alerts/due-by-flight-hours")
     public ResponseEntity<List<MaintenanceRecordResponseDTO>> getAlertsDueByFlightHours() {
         List<MaintenanceRecord> records = recordService.getAlertsDueByFlightHours();

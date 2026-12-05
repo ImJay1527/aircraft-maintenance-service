@@ -43,7 +43,7 @@ public class MaintenanceTemplateController {
         @ApiResponse(responseCode = "404", description = "One or more aircraft model IDs not found"),
         @ApiResponse(responseCode = "409", description = "A template with the same name already exists")
     })
-    @PreAuthorize("hasRole('MAINTENANCE_TECHNICIAN')")
+    @PreAuthorize("hasAnyRole('ADMIN', 'MAINTENANCE_ENGINEER', 'MAINTENANCE_TECHNICIAN')")
     @PostMapping
     public ResponseEntity<MaintenanceTemplateResponseDTO> createTemplate(
             @Valid @RequestBody CreateMaintenanceTemplateDTO dto) {
@@ -68,7 +68,7 @@ public class MaintenanceTemplateController {
         @ApiResponse(responseCode = "403", description = "Access denied"),
         @ApiResponse(responseCode = "404", description = "No template found with the given id")
     })
-    @PreAuthorize("hasAnyRole('MAINTENANCE_TECHNICIAN', 'MAINTENANCE_SUPERVISOR', 'ATCC')")
+    @PreAuthorize("hasAnyRole('ADMIN', 'AUDITOR', 'FLIGHT_PLANNER', 'MAINTENANCE_ENGINEER', 'MAINTENANCE_TECHNICIAN', 'MAINTENANCE_SUPERVISOR', 'ATCC')")
     @GetMapping("/{id}")
     public ResponseEntity<MaintenanceTemplateResponseDTO> getTemplateById(@PathVariable Long id) {
         MaintenanceTemplate template = templateService.getTemplateById(id);
@@ -83,7 +83,7 @@ public class MaintenanceTemplateController {
         @ApiResponse(responseCode = "403", description = "Access denied"),
         @ApiResponse(responseCode = "404", description = "Model not found")
     })
-    @PreAuthorize("hasAnyRole('MAINTENANCE_TECHNICIAN', 'MAINTENANCE_SUPERVISOR', 'ATCC')")
+    @PreAuthorize("hasAnyRole('ADMIN', 'AUDITOR', 'FLIGHT_PLANNER', 'MAINTENANCE_ENGINEER', 'MAINTENANCE_TECHNICIAN', 'MAINTENANCE_SUPERVISOR', 'ATCC')")
     @GetMapping
     public ResponseEntity<List<MaintenanceTemplateResponseDTO>> getTemplates(
             @RequestParam(required = false) String templateType,
@@ -110,7 +110,7 @@ public class MaintenanceTemplateController {
         @ApiResponse(responseCode = "404", description = "Template or model not found"),
         @ApiResponse(responseCode = "409", description = "Optimistic locking conflict or name duplicate")
     })
-    @PreAuthorize("hasRole('MAINTENANCE_TECHNICIAN')")
+    @PreAuthorize("hasAnyRole('ADMIN', 'MAINTENANCE_ENGINEER', 'MAINTENANCE_TECHNICIAN')")
     @PatchMapping("/{id}")
     public ResponseEntity<MaintenanceTemplateResponseDTO> updateTemplate(
             @PathVariable Long id,
