@@ -17,10 +17,14 @@ import org.springframework.security.web.authentication.UsernamePasswordAuthentic
 public class SecurityConfig {
 
     private final AuthTokenFilter authTokenFilter;
+    private final MtlsEnforcementFilter mtlsEnforcementFilter;
     private final AuditLogFilter auditLogFilter;
 
-    public SecurityConfig(AuthTokenFilter authTokenFilter, AuditLogFilter auditLogFilter) {
+    public SecurityConfig(AuthTokenFilter authTokenFilter,
+                          MtlsEnforcementFilter mtlsEnforcementFilter,
+                          AuditLogFilter auditLogFilter) {
         this.authTokenFilter = authTokenFilter;
+        this.mtlsEnforcementFilter = mtlsEnforcementFilter;
         this.auditLogFilter = auditLogFilter;
     }
 
@@ -39,6 +43,7 @@ public class SecurityConfig {
                         .requestMatchers("/internal/**").hasRole(JwtUtils.SERVICE_ROLE)
                         .anyRequest().authenticated());
 
+        http.addFilterBefore(mtlsEnforcementFilter, UsernamePasswordAuthenticationFilter.class);
         http.addFilterBefore(authTokenFilter, UsernamePasswordAuthenticationFilter.class);
         http.addFilterAfter(auditLogFilter, AuthTokenFilter.class);
         return http.build();
