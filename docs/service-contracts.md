@@ -42,10 +42,12 @@ ask its peers **before** answering 404 (so callers can treat 404 as final).
   "modelName": "A320neo",
   "maxRange": 6300.0,
   "fuelCapacity": 24000.0,
-  "activeCapacity": 160
+  "activeCapacity": 160,
+  "minRunwayLengthMeters": 2100,
+  "certificationCategory": "CAT_C"
 }
 ```
-`status` ∈ `AVAILABLE | IN_FLIGHT | UNDER_MAINTENANCE | INACTIVE`
+`status` ∈ `AVAILABLE | IN_FLIGHT | UNDER_MAINTENANCE | INACTIVE` (`minRunwayLengthMeters` and `certificationCategory` added in Assignment 3 for R2/T2 validation).
 
 ### Airports & Routes
 
@@ -98,3 +100,85 @@ So the sample data lines up across services, use these fixed identifiers:
 | Airports | `OPO`, `LIS`, `MAD` (operational, certified for at least `A320neo` and `737 MAX`) |
 | Aircraft | `CS-TPA` (A320neo), `CS-TPB` (737 MAX), `CS-TPC` (A320neo), `CS-TPD` (777X), `CS-TPE` (A350) |
 | Models | same specs as the PSOFT bootstrap (e.g. A320neo: fuel 24000, range 6300; 737 MAX: fuel 26000, range 6500) |
+
+---
+
+## Assignment 3 Extensions (Group 8: R2, A0, F3, D0, Q0)
+
+### Security Updates (WP4)
+* **OAuth2 / Keycloak:** Realm `aisafe`, audience `aisafe-services`, roles `ADMIN`, `FLIGHT_PLANNER`, `MAINTENANCE_ENGINEER`, `AUDITOR` (strictly read-only), and `SERVICE` (Client Credentials grant for internal calls).
+* **Encryption in transit:** mTLS 1.3 between internal services (`/internal/**`) using Private CA certificates (`scripts/generate-dev-certs.sh`) and AMQPS TLS 1.3 (`port 5671`) on RabbitMQ.
+
+### SFO Orchestrated Saga AMQP Contract (WP1 a & d, Pact D0)
+* **Exchange:** `aisafe.events` (`TopicExchange`, durable)
+* **Rule:** Every command and compensation uses a fresh `eventId` for consumer idempotency (`ProcessedEvent`); competing-consumer queues avoid duplicate step execution across replicas.
+
+#### Step T2 (`airports-routes-service` — enforces `R2`: longest runway >= `minRunwayLengthMeters` & `certificationCategory`)
+* **Command Queue:** `saga.sfo.t2.commands` (DLQ: `saga.sfo.t2.dlq`)
+* **Routing Keys:** `saga.sfo.t2.command`, `saga.sfo.t2.compensate`, `saga.sfo.t2.reply`
+* **Command JSON:**
+  ```json
+  {
+    "sagaId": "saga-1234",
+    "eventId": "evt-t2-1",
+    "step": "T2",
+    "action": "ReserveSlot",
+    "routeId": "route-lis-hor",
+    "flightNumber": "TP1825",
+    "departure": "2026-12-22T10:00:00Z",
+    "arrival": "2026-12-22T12:00:00Z",
+    "certificationCategory": "CAT_C",
+    "minRunwayLengthMeters": 2100
+  }
+  ```
+  *(Compensation uses `"action": "ReleaseSlot"` with a new `eventId`.)*
+* **Reply JSON (`saga.sfo.t2.reply`):**
+  ```json
+  {
+    "sagaId": "saga-1234",
+    "eventId": "evt-t2-1",
+    "step": "T2",
+    "routeId": "route-lis-hor",
+    "result": "RESERVED",
+    "reason": "...",
+    "occurredAt": "2026-12-09T15:50:00Z"
+  }
+  ```
+  (`result` ∈ `RESERVED | REJECTED | RELEASED`)
+
+#### Step T3 (`aircraft-maintenance-service` — enforces `38 min` turnaround & airworthiness; Pact Provider D0)
+* **Command Queue:** `saga.sfo.t3.commands` (DLQ: `saga.sfo.t3.dlq`)
+* **Routing Keys:** `saga.sfo.t3.command`, `saga.sfo.t3.compensate`, `saga.sfo.t3.reply`
+* **Command JSON:**
+  ```json
+  {
+    "sagaId": "saga-1234",
+    "eventId": "evt-t3-1",
+    "step": "T3",
+    "action": "ReserveAircraft",
+    "aircraftRegistration": "CS-TPA",
+    "flightNumber": "TP1825",
+    "departure": "2026-12-22T10:00:00Z",
+    "arrival": "2026-12-22T12:00:00Z",
+    "reason": null
+  }
+  ```
+  *(Compensation uses `"action": "ReleaseAircraft"` with a new `eventId`.)*
+* **Reply JSON (`saga.sfo.t3.reply`, `correlationId = sagaId`):**
+  ```json
+  {
+    "sagaId": "saga-1234",
+    "eventId": "evt-t3-1",
+    "step": "T3",
+    "aircraftRegistration": "CS-TPA",
+    "result": "RESERVED",
+    "reason": "Aircraft reserved for flight window",
+    "occurredAt": "2026-12-09T15:50:00Z"
+  }
+  ```
+  (`result` ∈ `RESERVED | REJECTED | RELEASED`)
+
+### Shared R2 & Event Bootstrap (Group 8)
+* **AircraftCreatedEvent (`aircraft.created`):** carries `minRunwayLengthMeters` and `certificationCategory` so `flight-operations-service` maintains local copies without synchronous HTTP lookups during Sagas.
+* **Model Specs:** `A320neo` (`CAT_C`, `minRunwayLengthMeters = 2100`), `737 MAX` (`CAT_C`, `2300`), `A350` (`CAT_E`, `2800`), `777X` (`CAT_E`, `3100`).
+* **R2 Compensation Test Route:** `HOR` (Horta, runway `1700 m`, `CAT_C`) + `route-lis-hor` — an `A320neo` (`2100 m > 1700 m`) is rejected in T2 by R2, triggering Saga compensation.
