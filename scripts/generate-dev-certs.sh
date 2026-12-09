@@ -48,6 +48,17 @@ fi
 for svc in "${SERVICES[@]}"; do
   echo "-> Issuing mTLS certificate for '$svc' (SHA256withRSA, serverAuth + clientAuth)..."
   K8S_SAN=""
+  case "$svc" in
+    aircraft)
+      K8S_SAN+=",dns:aircraft-maintenance-service,dns:aircraft-maintenance-service.aisafe.svc.cluster.local"
+      ;;
+    flightops)
+      K8S_SAN+=",dns:flight-operations-service,dns:flight-operations-service.aisafe.svc.cluster.local,dns:flight-operations-canary,dns:flight-operations-canary.aisafe.svc.cluster.local"
+      ;;
+    airports)
+      K8S_SAN+=",dns:airports-routes-service,dns:airports-routes-service.aisafe.svc.cluster.local"
+      ;;
+  esac
   for i in $(seq 0 9); do
     K8S_SAN+=",dns:$svc-$i.$svc-peers,dns:$svc-$i.$svc-peers.aisafe.svc.cluster.local"
   done

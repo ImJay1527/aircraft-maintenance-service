@@ -461,10 +461,10 @@ flowchart TB
 
 ---
 
-### Level 4 Extension: Kubernetes Deployment View (Assignment 3, WP2/WP4/WP5)
+### Level 4 Extension: Kubernetes (k3s) Deployment View (Assignment 3, WP2/WP4/WP5)
 
 ```mermaid
-%% C4 Level 4 - Assignment 3 Kubernetes Deployment View
+%% C4 Level 4 - Assignment 3 k3s Single-Node Kubernetes Deployment View
 flowchart TB
     classDef app fill:#0284c7,stroke:#0369a1,color:#fff;
     classDef db fill:#16a34a,stroke:#15803d,color:#fff;
@@ -472,7 +472,7 @@ flowchart TB
     classDef obs fill:#7c3aed,stroke:#5b21b6,color:#fff;
     classDef rmq fill:#c2410c,stroke:#9a3412,color:#fff;
 
-    subgraph K8s["Kubernetes Namespace: aisafe"]
+    subgraph K8s["k3s Cluster — Namespace: aisafe"]
         subgraph Replicas["Deployment: aircraft-maintenance-service (replicas: 2, UID 1001)"]
             pod1["Pod aircraft-maintenance-1<br/>Probes: /actuator/health/liveness & readiness<br/>TLS 1.3 + OAuth2 + JSON Logs"]:::app
             pod2["Pod aircraft-maintenance-2<br/>Probes: /actuator/health/liveness & readiness<br/>TLS 1.3 + OAuth2 + JSON Logs"]:::app
