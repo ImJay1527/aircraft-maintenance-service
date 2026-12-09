@@ -1,0 +1,109 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: rabbitmq-tls-config
+  namespace: aisafe
+  labels:
+    app: rabbitmq
+data:
+  rabbitmq.conf: |
+    # Enforce AMQPS with TLS 1.3 (WP4)
+    listeners.tcp = none
+    listeners.ssl.default = 5671
+    ssl_options.cacertfile = /etc/rabbitmq/certs/ca.crt
+    ssl_options.certfile = /etc/rabbitmq/certs/rabbitmq.crt
+    ssl_options.keyfile = /etc/rabbitmq/certs/rabbitmq.key
+    ssl_options.versions.1 = tlsv1.3
+    ssl_options.verify = verify_peer
+    ssl_options.fail_if_no_peer_cert = false
+    management.tcp.port = 15672
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: rabbitmq
+  namespace: aisafe
+  labels:
+    app: rabbitmq
+    app.kubernetes.io/part-of: aisafe-flight-management
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: rabbitmq
+  template:
+    metadata:
+      labels:
+        app: rabbitmq
+    spec:
+      containers:
+        - name: rabbitmq
+          image: rabbitmq:3-management-alpine
+          ports:
+            - containerPort: 5671
+              name: amqps
+            - containerPort: 15672
+              name: management
+          env:
+            - name: RABBITMQ_DEFAULT_USER
+              valueFrom:
+                secretKeyRef:
+                  name: aircraft-maintenance-secrets
+                  key: RABBITMQ_USER
+            - name: RABBITMQ_DEFAULT_PASS
+              valueFrom:
+                secretKeyRef:
+                  name: aircraft-maintenance-secrets
+                  key: RABBITMQ_PASSWORD
+          readinessProbe:
+            exec:
+              command: ["rabbitmq-diagnostics", "-q", "ping"]
+            initialDelaySeconds: 15
+            periodSeconds: 10
+          livenessProbe:
+            exec:
+              command: ["rabbitmq-diagnostics", "-q", "ping"]
+            initialDelaySeconds: 30
+            periodSeconds: 15
+          resources:
+            requests:
+              cpu: 100m
+              memory: 256Mi
+            limits:
+              cpu: 400m
+              memory: 384Mi
+          volumeMounts:
+            - name: rabbitmq-conf
+              mountPath: /etc/rabbitmq/rabbitmq.conf
+              subPath: rabbitmq.conf
+              readOnly: true
+            - name: rabbitmq-certs
+              mountPath: /etc/rabbitmq/certs
+              readOnly: true
+      volumes:
+        - name: rabbitmq-conf
+          configMap:
+            name: rabbitmq-tls-config
+        - name: rabbitmq-certs
+          secret:
+            secretName: rabbitmq-tls-certs
+            defaultMode: 0440
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: rabbitmq
+  namespace: aisafe
+  labels:
+    app: rabbitmq
+spec:
+  type: ClusterIP
+  selector:
+    app: rabbitmq
+  ports:
+    - port: 5671
+      targetPort: 5671
+      name: amqps
+    - port: 15672
+      targetPort: 15672
+      name: management
