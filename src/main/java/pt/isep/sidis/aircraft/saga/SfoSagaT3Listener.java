@@ -9,6 +9,7 @@ import org.slf4j.LoggerFactory;
 import org.slf4j.MDC;
 import org.springframework.amqp.AmqpRejectAndDontRequeueException;
 import org.springframework.amqp.core.Message;
+import org.springframework.amqp.core.MessageDeliveryMode;
 import org.springframework.amqp.rabbit.annotation.RabbitListener;
 import org.springframework.amqp.rabbit.core.RabbitTemplate;
 import org.springframework.amqp.support.AmqpHeaders;
@@ -87,6 +88,12 @@ public class SfoSagaT3Listener {
             );
         }
 
+        if (command.sagaId() == null || command.sagaId().isBlank()
+                || command.eventId() == null || command.eventId().isBlank()) {
+            log.error("Rejecting SFO T3 command missing sagaId or eventId on routing key [{}] to DLQ", routingKey);
+            throw new AmqpRejectAndDontRequeueException("SFO T3 command requires non-blank sagaId and eventId");
+        }
+
         SfoSagaT3Reply reply = processAndPublishReply(command, routingKey);
         log.info("Published SFO T3 reply [{}] for saga {} aircraft {}", reply.result(), reply.sagaId(), reply.aircraftRegistration());
     }
@@ -94,14 +101,17 @@ public class SfoSagaT3Listener {
     public SfoSagaT3Reply processAndPublishReply(SfoSagaT3Command command, String routingKey) {
         SfoSagaT3Reply reply = handleCommand(command, routingKey);
         rabbitTemplate.convertAndSend(exchangeName, replyRoutingKey, reply, msg -> {
+            msg.getMessageProperties().setDeliveryMode(MessageDeliveryMode.PERSISTENT);
             if (reply.sagaId() != null) {
                 msg.getMessageProperties().setCorrelationId(reply.sagaId());
                 msg.getMessageProperties().setHeader("sagaId", reply.sagaId());
             }
             if (reply.eventId() != null) {
+                msg.getMessageProperties().setMessageId(reply.eventId());
                 msg.getMessageProperties().setHeader("eventId", reply.eventId());
             }
             msg.getMessageProperties().setHeader("step", STEP_T3);
+            msg.getMessageProperties().getHeaders().remove("__TypeId__");
             return msg;
         });
         return reply;

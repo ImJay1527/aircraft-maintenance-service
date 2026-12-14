@@ -159,5 +159,57 @@ class SfoSagaT3ListenerTest {
         Message badMessage = new Message("{not-valid-json".getBytes(StandardCharsets.UTF_8), new MessageProperties());
         assertThatThrownBy(() -> listener.onAmqpMessage(badMessage, RabbitMQConfig.ROUTING_KEY_SAGA_T3_COMMAND))
                 .isInstanceOf(AmqpRejectAndDontRequeueException.class);
+
+        String missingEventId = """
+                {
+                  "sagaId": "saga-missing-evt",
+                  "step": "T3",
+                  "action": "ReserveAircraft",
+                  "aircraftRegistration": "CS-TPA"
+                }
+                """;
+        Message incompleteMsg = new Message(missingEventId.getBytes(StandardCharsets.UTF_8), new MessageProperties());
+        assertThatThrownBy(() -> listener.onAmqpMessage(incompleteMsg, RabbitMQConfig.ROUTING_KEY_SAGA_T3_COMMAND))
+                .isInstanceOf(AmqpRejectAndDontRequeueException.class);
+    }
+
+    @Test
+    void replyPostProcessorStripsTypeIdAndSetsPersistentMessageId() throws Exception {
+        RabbitTemplate mockTemplate = mock(RabbitTemplate.class);
+        SimpleMeterRegistry metrics = new SimpleMeterRegistry();
+        SfoSagaT3Listener listener = buildListener(mockTemplate, metrics);
+
+        SfoSagaT3Command cmd = new SfoSagaT3Command(
+                "saga-hdr-1",
+                "evt-hdr-1",
+                "T3",
+                "ReserveAircraft",
+                "CS-TPA",
+                "TP777",
+                java.time.Instant.parse("2026-12-23T10:00:00Z"),
+                java.time.Instant.parse("2026-12-23T12:00:00Z"),
+                null
+        );
+        listener.processAndPublishReply(cmd, RabbitMQConfig.ROUTING_KEY_SAGA_T3_COMMAND);
+
+        ArgumentCaptor<MessagePostProcessor> mppCaptor = ArgumentCaptor.forClass(MessagePostProcessor.class);
+        ArgumentCaptor<Object> replyCaptor = ArgumentCaptor.forClass(Object.class);
+        verify(mockTemplate).convertAndSend(
+                eq(RabbitMQConfig.EXCHANGE_NAME),
+                eq(RabbitMQConfig.ROUTING_KEY_SAGA_T3_REPLY),
+                replyCaptor.capture(),
+                mppCaptor.capture()
+        );
+
+        Message simulatedConverted = new org.springframework.amqp.support.converter.Jackson2JsonMessageConverter(objectMapper)
+                .toMessage(replyCaptor.getValue(), new MessageProperties());
+        assertThat(simulatedConverted.getMessageProperties().getHeaders()).containsKey("__TypeId__");
+
+        Message processed = mppCaptor.getValue().postProcessMessage(simulatedConverted);
+        assertThat(processed.getMessageProperties().getHeaders()).doesNotContainKey("__TypeId__");
+        assertThat(processed.getMessageProperties().getMessageId()).isEqualTo("evt-hdr-1");
+        assertThat(processed.getMessageProperties().getCorrelationId()).isEqualTo("saga-hdr-1");
+        assertThat(processed.getMessageProperties().getDeliveryMode())
+                .isEqualTo(org.springframework.amqp.core.MessageDeliveryMode.PERSISTENT);
     }
 }
