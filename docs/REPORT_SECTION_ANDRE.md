@@ -24,7 +24,8 @@
 * **Accountability (`causedBy`):** `EventPrincipalResolver` extracts the caller principal from the SecurityContext / JWT (`caused_by` column), making the event stream a tamper-evident audit trail.
 * **Snapshots ($N = 6$) & Temporal Replay:** Every 6th event persists a state snapshot in `aircraft_snapshots`. `GET /api/v3/aircraft/{id}/state?at={ISO-8601}` loads the latest snapshot $\le at$ and replays remaining events up to `at`.
 * **Schema Evolution (`ADR-10`):** Events persist `schema_version`; `AircraftEventUpcaster` upgrades historical payloads in memory before projection without altering stored immutable rows.
-* **CQRS Rebuild:** `POST /api/v3/aircraft/projections/rebuild` wipes `aircraft_read_views` and rebuilds every aircraft projection deterministically from `aircraft_events`.
+* **Polyglot CQRS Read Model (MongoDB + Fallback):** Dedicated MongoDB read database (`aircraft-read-db`, activated via profile `cqrs`) stores four denormalized collections (`aircraft_views`, `maintenance_views`, `aircraft_maintenance_stats`, `model_maintenance_stats`) updated post-commit (`ReadModelProjectionListener`), synchronized across replicas via `aircraft.#` RabbitMQ events, and repaired automatically by `ReadModelSync`. `AircraftQueryService` and `MaintenanceQueryService` serve queries from MongoDB (`X-Read-Side: read-model`) and fall back transparently to PostgreSQL (`X-Read-Side: write-side`) if MongoDB is unavailable or stale.
+* **CQRS Rebuild & Status:** `GET /api/v3/aircraft/read-model/status` exposes the read model state, and `POST /api/v3/aircraft/projections/rebuild` wipes and deterministically rebuilds both `aircraft_read_views` and all MongoDB read collections from `aircraft_events` and maintenance records.
 
 ---
 

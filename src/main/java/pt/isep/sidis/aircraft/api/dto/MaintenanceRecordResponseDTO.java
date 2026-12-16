@@ -2,6 +2,7 @@ package pt.isep.sidis.aircraft.api.dto;
 
 import org.springframework.hateoas.RepresentationModel;
 import pt.isep.sidis.aircraft.domain.MaintenanceRecord;
+import pt.isep.sidis.aircraft.readmodel.MaintenanceReadView;
 
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -56,6 +57,29 @@ public class MaintenanceRecordResponseDTO extends RepresentationModel<Maintenanc
                 .map(ChecklistItemDTO::new)
                 .toList();
         this.version = record.getVersion();
+    }
+
+    public MaintenanceRecordResponseDTO(MaintenanceReadView view) {
+        this.id = view.getId();
+        this.registrationNumber = view.getRegistrationNumber();
+        this.modelName = view.getModelName();
+        this.templateId = view.getTemplateId();
+        this.templateName = view.getTemplateName();
+        this.description = view.getDescription();
+        this.startDate = view.getStartDate();
+        this.expectedDurationHours = view.getExpectedDurationHours();
+        this.status = view.getStatus();
+        this.component = view.getComponent();
+        this.createdAt = view.getCreatedAt();
+        this.completedAt = view.getCompletedAt();
+        this.completionNotes = view.getCompletionNotes();
+        this.actualDurationHours = view.getActualDurationHours();
+        this.estimatedCost = view.getEstimatedCost();
+        this.actualCost = view.getActualCost();
+        this.nextMaintenanceDueDate = view.getNextMaintenanceDueDate();
+        this.nextMaintenanceDueHours = view.getNextMaintenanceDueHours();
+        this.checklist = view.getChecklist() != null ? view.getChecklist() : List.of();
+        this.version = view.getVersion();
     }
 
     public Long getId() { return id; }

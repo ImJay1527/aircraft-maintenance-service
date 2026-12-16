@@ -1,7 +1,7 @@
 # Kubernetes (k3s) Deployment Guide (`aircraft-maintenance-service` + WP4 Infra)
 
 These manifests target **k3s** (single-node Kubernetes cluster) with:
-- **2 replicas** (`replicas: 2`) sharing the dedicated `aircraft-db` PostgreSQL StatefulSet (`local-path` default `StorageClass` in `k3s`, per ADR-9 for Event Sourcing optimistic concurrency across replicas)
+- **2 replicas** (`replicas: 2`) sharing the dedicated `aircraft-db` PostgreSQL Write/Event-Store StatefulSet and the dedicated `aircraft-read-db` MongoDB CQRS Read-Model StatefulSet (`local-path` default `StorageClass` in `k3s`)
 - **WP4 Infrastructure**: **Keycloak** (`keycloak.yaml` importing `keycloak/aisafe-realm.json`) and **RabbitMQ AMQPS TLS 1.3** (`rabbitmq-tls.yaml` on port `5671` with plain TCP disabled)
 - **Non-root container execution** (`runAsNonRoot: true`, `runAsUser: 1001`, `allowPrivilegeEscalation: false`, capabilities dropped)
 - **Low student-laptop resource footprints** (`requests: 100m/256Mi`, `limits: 500m/512Mi`)
@@ -39,6 +39,8 @@ k3s kubectl -n aisafe create secret generic rabbitmq-tls-certs \
 k3s kubectl -n aisafe create secret generic aircraft-maintenance-secrets \
   --from-literal=DB_USER=aircraft \
   --from-literal=DB_PASSWORD=change-me-db \
+  --from-literal=READ_DB_USER=aircraft \
+  --from-literal=READ_DB_PASSWORD=change-me-read-db \
   --from-literal=JWT_SECRET=change-me-at-least-64-hex-chars-secret \
   --from-literal=SSL_PASSWORD=changeit \
   --from-literal=OAUTH2_CLIENT_SECRET=change-me-aircraft-secret \
@@ -55,12 +57,14 @@ k3s kubectl -n aisafe create secret generic keycloak-secrets \
 ## 4. Deploy Database, Keycloak, RabbitMQ AMQPS, and Microservice Replicas on k3s
 ```bash
 k3s kubectl apply -f k8s/postgres.yaml
+k3s kubectl apply -f k8s/mongodb.yaml
 k3s kubectl apply -f k8s/keycloak.yaml
 k3s kubectl apply -f k8s/rabbitmq-tls.yaml
 k3s kubectl apply -f k8s/configmap.yaml
 k3s kubectl apply -f k8s/deployment.yaml
 
 k3s kubectl -n aisafe rollout status statefulset/aircraft-db
+k3s kubectl -n aisafe rollout status statefulset/aircraft-read-db
 k3s kubectl -n aisafe rollout status deployment/keycloak
 k3s kubectl -n aisafe rollout status deployment/rabbitmq
 k3s kubectl -n aisafe rollout status deployment/aircraft-maintenance-service

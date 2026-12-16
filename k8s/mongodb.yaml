@@ -1,0 +1,83 @@
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: aircraft-read-db
+  namespace: aisafe
+  labels:
+    app: aircraft-read-db
+    app.kubernetes.io/part-of: aisafe-flight-management
+spec:
+  serviceName: aircraft-read-db
+  replicas: 1
+  selector:
+    matchLabels:
+      app: aircraft-read-db
+  template:
+    metadata:
+      labels:
+        app: aircraft-read-db
+    spec:
+      containers:
+        - name: mongodb
+          image: mongo:7
+          args: ["--wiredTigerCacheSizeGB", "0.25"]
+          ports:
+            - containerPort: 27017
+              name: mongodb
+          env:
+            - name: MONGO_INITDB_ROOT_USERNAME
+              valueFrom:
+                secretKeyRef:
+                  name: aircraft-maintenance-secrets
+                  key: READ_DB_USER
+            - name: MONGO_INITDB_ROOT_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: aircraft-maintenance-secrets
+                  key: READ_DB_PASSWORD
+            - name: MONGO_INITDB_DATABASE
+              value: aircraft_read
+          readinessProbe:
+            exec:
+              command: ["mongosh", "--quiet", "--eval", "db.adminCommand('ping').ok"]
+            initialDelaySeconds: 10
+            periodSeconds: 5
+          livenessProbe:
+            exec:
+              command: ["mongosh", "--quiet", "--eval", "db.adminCommand('ping').ok"]
+            initialDelaySeconds: 20
+            periodSeconds: 10
+          resources:
+            requests:
+              cpu: 50m
+              memory: 128Mi
+            limits:
+              cpu: 250m
+              memory: 384Mi
+          volumeMounts:
+            - name: mongodata
+              mountPath: /data/db
+  volumeClaimTemplates:
+    - metadata:
+        name: mongodata
+      spec:
+        accessModes: ["ReadWriteOnce"]
+        resources:
+          requests:
+            storage: 512Mi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: aircraft-read-db
+  namespace: aisafe
+  labels:
+    app: aircraft-read-db
+spec:
+  clusterIP: None
+  selector:
+    app: aircraft-read-db
+  ports:
+    - port: 27017
+      targetPort: 27017
+      name: mongodb

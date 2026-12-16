@@ -14,8 +14,13 @@ import pt.isep.sidis.aircraft.domain.AircraftStatus;
 import pt.isep.sidis.aircraft.eventsourcing.AircraftEventStore;
 import pt.isep.sidis.aircraft.eventsourcing.AircraftEventTypes;
 import pt.isep.sidis.aircraft.eventsourcing.AircraftProjectionService;
+import pt.isep.sidis.aircraft.eventsourcing.AircraftReadViewRepository;
 import pt.isep.sidis.aircraft.messaging.events.*;
+import pt.isep.sidis.aircraft.readmodel.AircraftReadModel;
+import pt.isep.sidis.aircraft.readmodel.MaintenanceReadView;
+import pt.isep.sidis.aircraft.readmodel.ReadModelState;
 import pt.isep.sidis.aircraft.repositories.AircraftRepository;
+import pt.isep.sidis.aircraft.repositories.MaintenanceRecordRepository;
 
 import java.nio.charset.StandardCharsets;
 import java.util.LinkedHashMap;
@@ -37,19 +42,28 @@ public class FlightEventsListener {
     private final ProcessedEventRepository processedEventRepository;
     private final AircraftEventStore eventStore;
     private final AircraftProjectionService projectionService;
+    private final AircraftReadViewRepository readViewRepository;
+    private final MaintenanceRecordRepository maintenanceRecordRepository;
+    private final AircraftReadModel readModel;
 
     public FlightEventsListener(AircraftRepository aircraftRepository,
                                 DomainEventPublisher eventPublisher,
                                 ObjectMapper objectMapper,
                                 ProcessedEventRepository processedEventRepository,
                                 AircraftEventStore eventStore,
-                                AircraftProjectionService projectionService) {
+                                AircraftProjectionService projectionService,
+                                AircraftReadViewRepository readViewRepository,
+                                MaintenanceRecordRepository maintenanceRecordRepository,
+                                AircraftReadModel readModel) {
         this.aircraftRepository = aircraftRepository;
         this.eventPublisher = eventPublisher;
         this.objectMapper = objectMapper;
         this.processedEventRepository = processedEventRepository;
         this.eventStore = eventStore;
         this.projectionService = projectionService;
+        this.readViewRepository = readViewRepository;
+        this.maintenanceRecordRepository = maintenanceRecordRepository;
+        this.readModel = readModel;
     }
 
     @RabbitListener(queues = "${aisafe.rabbitmq.aircraft-queue:aircraft.events.${aircraft.instance-name:instance1}}",
@@ -79,6 +93,8 @@ public class FlightEventsListener {
                     );
                 }
                 onFlightCompleted(event);
+            } else if (routingKey.startsWith("aircraft.")) {
+                onPeerAircraftEvent(message, routingKey);
             } else {
                 logger.debug("Cleanly ignored non-target AMQP event with routing key: {}", routingKey);
             }
@@ -150,5 +166,30 @@ public class FlightEventsListener {
         } else {
             logger.debug("Aircraft {} not managed by this local instance shard; event ignored.", reg);
         }
+    }
+
+    /**
+     * Keeps this replica's CQRS Read Model synchronized when peer replicas publish aircraft or maintenance events.
+     */
+    private void onPeerAircraftEvent(Message message, String routingKey) throws Exception {
+        if (readModel.state() == ReadModelState.DISABLED) {
+            return;
+        }
+        var tree = objectMapper.readTree(message.getBody());
+        String reg = tree.hasNonNull("registration")
+                ? tree.get("registration").asText()
+                : (tree.hasNonNull("aircraftRegistration") ? tree.get("aircraftRegistration").asText() : null);
+
+        if (reg != null && !reg.isBlank()) {
+            readViewRepository.findById(reg.trim().toUpperCase())
+                    .ifPresent(readModel::projectAircraft);
+        }
+        if (routingKey.startsWith("aircraft.maintenance.") && tree.hasNonNull("recordId")) {
+            long recordId = tree.get("recordId").asLong();
+            maintenanceRecordRepository.findById(recordId)
+                    .map(MaintenanceReadView::from)
+                    .ifPresent(readModel::projectMaintenance);
+        }
+        logger.debug("Synced local CQRS read model for peer event [{}] (registration={})", routingKey, reg);
     }
 }

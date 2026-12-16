@@ -230,11 +230,11 @@ This service implements Group 8 ($G = 8$) parameters and mandatory variants:
 * **Decision:** Implement all DTOs as Java 21 `record` types and domain entities as explicit POJOs with standard getters/setters and business methods. No Project Lombok dependency in `aircraft-maintenance-service`.
 * **Consequence:** Clean, human-readable code that compiles cleanly across all Java 21 distributions without annotation processor conflicts.
 
-### ADR-6: Command-Query Responsibility Segregation (CQRS) for Core Domain Resources
-* **Status:** Accepted (Mandated by SIDIS Assignment 2).
-* **Context:** Co-locating complex write validation logic with high-throughput read requirements creates database lock contention and impedes independent optimization of query models.
-* **Decision:** Segregate write operations into explicit Command objects handled by transactional Command Handlers (`AircraftCommandHandler`, `MaintenanceCommandHandler`) from read operations.
-* **Consequence:** Read and write sides evolve and scale independently without coupling core domain aggregates to presentation concerns.
+### ADR-6: Polyglot Command-Query Responsibility Segregation (CQRS) with Dedicated MongoDB Read Model
+* **Status:** Accepted (Refined for Assignment 3 with dedicated MongoDB Read DB).
+* **Context:** Co-locating complex write validation logic and append-only Event Sourcing with fleet query/reporting workloads creates database contention and blurs the boundary between write aggregates and read projections.
+* **Decision:** Segregate write operations (`AircraftCommandHandler`, `MaintenanceCommandHandler` writing to PostgreSQL / Event Store) from read operations (`AircraftQueryService`, `MaintenanceQueryService`) backed by a dedicated MongoDB read database (`MongoAircraftReadModel`, activated via profile `cqrs` with collections `aircraft_views`, `maintenance_views`, `aircraft_maintenance_stats`, `model_maintenance_stats`). Projections are updated post-commit (`ReadModelProjectionListener`), synchronized across replicas via RabbitMQ `aircraft.#` bindings, rebuilt via `ReadModelSync` / `POST /api/v3/aircraft/projections/rebuild`, and expose `X-Read-Side` / `X-Read-Model` headers with fast failover to PostgreSQL when `STALE` or `DISABLED`.
+* **Consequence:** True polyglot CQRS with physically separate Write (PostgreSQL) and Read (MongoDB) stores, O(1) materialized fleet maintenance reports, zero write-transaction coupling to MongoDB availability, and full deterministic rebuild from the Event Store.
 
 ### ADR-7: Asynchronous Event Distribution via RabbitMQ (AMQP Topic Exchange)
 * **Status:** Accepted (Mandated by SIDIS Assignment 2).

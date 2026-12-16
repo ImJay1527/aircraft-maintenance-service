@@ -13,7 +13,7 @@ import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-@SpringBootTest
+@SpringBootTest(properties = {"spring.rabbitmq.port=59999", "aisafe.outbox.interval-ms=60000"})
 public class OutboxIntegrationTest {
 
     @Autowired

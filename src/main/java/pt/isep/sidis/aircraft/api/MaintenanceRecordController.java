@@ -16,6 +16,7 @@ import pt.isep.sidis.aircraft.cqrs.commands.CompleteMaintenanceCommand;
 import pt.isep.sidis.aircraft.cqrs.commands.ScheduleMaintenanceCommand;
 import pt.isep.sidis.aircraft.cqrs.commands.StartMaintenanceCommand;
 import pt.isep.sidis.aircraft.cqrs.handlers.MaintenanceCommandHandler;
+import pt.isep.sidis.aircraft.cqrs.queries.MaintenanceQueryService;
 import pt.isep.sidis.aircraft.domain.MaintenanceComponent;
 import pt.isep.sidis.aircraft.domain.MaintenanceRecord;
 import pt.isep.sidis.aircraft.services.MaintenanceRecordService;
@@ -30,13 +31,16 @@ public class MaintenanceRecordController {
 
     private final MaintenanceRecordService recordService;
     private final MaintenanceCommandHandler commandHandler;
+    private final MaintenanceQueryService queryService;
     private final MaintenanceRecordModelAssembler assembler;
 
     public MaintenanceRecordController(MaintenanceRecordService recordService,
                                        MaintenanceCommandHandler commandHandler,
+                                       MaintenanceQueryService queryService,
                                        MaintenanceRecordModelAssembler assembler) {
         this.recordService = recordService;
         this.commandHandler = commandHandler;
+        this.queryService = queryService;
         this.assembler = assembler;
     }
 
@@ -79,8 +83,7 @@ public class MaintenanceRecordController {
     @PreAuthorize("hasAnyRole('ADMIN', 'AUDITOR', 'FLIGHT_PLANNER', 'MAINTENANCE_ENGINEER', 'MAINTENANCE_TECHNICIAN', 'MAINTENANCE_SUPERVISOR', 'ATCC')")
     @GetMapping("/{id}")
     public ResponseEntity<MaintenanceRecordResponseDTO> getRecordById(@PathVariable Long id) {
-        MaintenanceRecord record = recordService.getRecordById(id);
-        return ResponseEntity.ok(assembler.toModel(record));
+        return queryService.getRecordById(id).toOkResponse();
     }
 
     @Operation(summary = "View all maintenance records for a specific aircraft (US116)")
@@ -94,9 +97,7 @@ public class MaintenanceRecordController {
     @GetMapping("/aircraft/{registrationNumber}")
     public ResponseEntity<List<MaintenanceRecordResponseDTO>> getRecordsForAircraft(
             @PathVariable String registrationNumber) {
-
-        List<MaintenanceRecord> records = recordService.getRecordsForAircraft(registrationNumber);
-        return ResponseEntity.ok(records.stream().map(assembler::toModel).toList());
+        return queryService.getRecordsForAircraft(registrationNumber).toOkResponse();
     }
 
     @Operation(summary = "View total maintenance hours for aircraft in the fleet (US117)")
@@ -108,11 +109,7 @@ public class MaintenanceRecordController {
     @PreAuthorize("hasAnyRole('ADMIN', 'AUDITOR', 'FLIGHT_PLANNER', 'ATCC')")
     @GetMapping("/reports/total-hours")
     public ResponseEntity<List<MaintenanceHoursSummaryDTO>> getTotalMaintenanceHours() {
-        List<MaintenanceHoursSummaryDTO> result = recordService.getTotalMaintenanceHoursPerAircraft()
-                .stream()
-                .map(MaintenanceHoursSummaryDTO::new)
-                .toList();
-        return ResponseEntity.ok(result);
+        return queryService.getTotalMaintenanceHours().toOkResponse();
     }
 
     @Operation(summary = "Start work on a planned maintenance record (PLANNED -> IN_PROGRESS)")
@@ -197,9 +194,7 @@ public class MaintenanceRecordController {
             @RequestParam(required = false) String component,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to) {
-
-        List<MaintenanceRecord> records = recordService.searchRecords(registrationNumber, component, from, to);
-        return ResponseEntity.ok(records.stream().map(assembler::toModel).toList());
+        return queryService.searchRecords(registrationNumber, component, from, to).toOkResponse();
     }
 
     @Operation(summary = "View all ongoing maintenance activities across the fleet (US219)")
@@ -211,8 +206,7 @@ public class MaintenanceRecordController {
     @PreAuthorize("hasAnyRole('ADMIN', 'AUDITOR', 'MAINTENANCE_ENGINEER', 'MAINTENANCE_SUPERVISOR')")
     @GetMapping("/ongoing")
     public ResponseEntity<List<MaintenanceRecordResponseDTO>> getOngoingActivities() {
-        List<MaintenanceRecord> records = recordService.getOngoingActivities();
-        return ResponseEntity.ok(records.stream().map(assembler::toModel).toList());
+        return queryService.getOngoingActivities().toOkResponse();
     }
 
     @Operation(summary = "Generate maintenance cost report per aircraft (US220)")
@@ -224,11 +218,7 @@ public class MaintenanceRecordController {
     @PreAuthorize("hasAnyRole('ADMIN', 'AUDITOR', 'FLIGHT_PLANNER', 'ATCC')")
     @GetMapping("/reports/cost-per-aircraft")
     public ResponseEntity<List<MaintenanceCostSummaryDTO>> getCostReportPerAircraft() {
-        List<MaintenanceCostSummaryDTO> result = recordService.getCostReportPerAircraft()
-                .stream()
-                .map(MaintenanceCostSummaryDTO::new)
-                .toList();
-        return ResponseEntity.ok(result);
+        return queryService.getCostReportPerAircraft().toOkResponse();
     }
 
     @Operation(summary = "Generate maintenance cost report per aircraft model (US220)")
@@ -240,11 +230,7 @@ public class MaintenanceRecordController {
     @PreAuthorize("hasAnyRole('ADMIN', 'AUDITOR', 'FLIGHT_PLANNER', 'ATCC')")
     @GetMapping("/reports/cost-per-model")
     public ResponseEntity<List<MaintenanceCostSummaryDTO>> getCostReportPerAircraftModel() {
-        List<MaintenanceCostSummaryDTO> result = recordService.getCostReportPerAircraftModel()
-                .stream()
-                .map(MaintenanceCostSummaryDTO::new)
-                .toList();
-        return ResponseEntity.ok(result);
+        return queryService.getCostReportPerAircraftModel().toOkResponse();
     }
 
     @Operation(summary = "View average maintenance turnaround time per aircraft type (US221)")
@@ -256,11 +242,7 @@ public class MaintenanceRecordController {
     @PreAuthorize("hasAnyRole('ADMIN', 'AUDITOR', 'MAINTENANCE_ENGINEER', 'MAINTENANCE_SUPERVISOR')")
     @GetMapping("/reports/avg-turnaround")
     public ResponseEntity<List<MaintenanceTurnaroundSummaryDTO>> getAverageTurnaround() {
-        List<MaintenanceTurnaroundSummaryDTO> result = recordService.getAverageTurnaroundPerAircraftModel()
-                .stream()
-                .map(MaintenanceTurnaroundSummaryDTO::new)
-                .toList();
-        return ResponseEntity.ok(result);
+        return queryService.getAverageTurnaround().toOkResponse();
     }
 
     @Operation(summary = "List aircraft due for scheduled maintenance by calendar date (US222)")

@@ -67,7 +67,7 @@ public class OutboxDispatcher {
         }
     }
 
-    public void dispatchPending() {
+    public synchronized void dispatchPending() {
         transactionTemplate.executeWithoutResult(status -> {
             List<OutboxEvent> pending = outboxRepository.findTop50ByStatusOrderByIdAsc("PENDING");
             if (pending.isEmpty()) {

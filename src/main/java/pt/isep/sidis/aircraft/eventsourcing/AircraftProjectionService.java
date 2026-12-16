@@ -2,14 +2,19 @@ package pt.isep.sidis.aircraft.eventsourcing;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import pt.isep.sidis.aircraft.common.exceptions.ResourceNotFoundException;
 import pt.isep.sidis.aircraft.domain.Aircraft;
 import pt.isep.sidis.aircraft.domain.AircraftModel;
 import pt.isep.sidis.aircraft.domain.AircraftStatus;
+import pt.isep.sidis.aircraft.readmodel.AircraftReadModel;
+import pt.isep.sidis.aircraft.readmodel.MaintenanceReadView;
+import pt.isep.sidis.aircraft.readmodel.ReadModelProjectionListener.AircraftProjectedEvent;
 import pt.isep.sidis.aircraft.repositories.AircraftModelRepository;
 import pt.isep.sidis.aircraft.repositories.AircraftRepository;
+import pt.isep.sidis.aircraft.repositories.MaintenanceRecordRepository;
 
 import java.time.LocalDate;
 import java.util.LinkedHashMap;
@@ -30,15 +35,24 @@ public class AircraftProjectionService {
     private final AircraftReadViewRepository readViewRepository;
     private final AircraftRepository aircraftRepository;
     private final AircraftModelRepository modelRepository;
+    private final MaintenanceRecordRepository maintenanceRecordRepository;
+    private final AircraftReadModel readModel;
+    private final ApplicationEventPublisher applicationEventPublisher;
 
     public AircraftProjectionService(AircraftEventStore eventStore,
                                      AircraftReadViewRepository readViewRepository,
                                      AircraftRepository aircraftRepository,
-                                     AircraftModelRepository modelRepository) {
+                                     AircraftModelRepository modelRepository,
+                                     MaintenanceRecordRepository maintenanceRecordRepository,
+                                     AircraftReadModel readModel,
+                                     ApplicationEventPublisher applicationEventPublisher) {
         this.eventStore = eventStore;
         this.readViewRepository = readViewRepository;
         this.aircraftRepository = aircraftRepository;
         this.modelRepository = modelRepository;
+        this.maintenanceRecordRepository = maintenanceRecordRepository;
+        this.readModel = readModel;
+        this.applicationEventPublisher = applicationEventPublisher;
     }
 
     @Transactional
@@ -93,6 +107,15 @@ public class AircraftProjectionService {
             rebuiltCount++;
         }
         logger.info("Rebuilt {} aircraft CQRS read projections from scratch by replaying all stored events", rebuiltCount);
+
+        if (readModel.state() != pt.isep.sidis.aircraft.readmodel.ReadModelState.DISABLED) {
+            List<AircraftReadView> aircraftViews = readViewRepository.findAll();
+            List<MaintenanceReadView> maintenanceViews = maintenanceRecordRepository.findAll()
+                    .stream()
+                    .map(MaintenanceReadView::from)
+                    .toList();
+            readModel.replaceAll(aircraftViews, maintenanceViews);
+        }
         return rebuiltCount;
     }
 
@@ -142,7 +165,8 @@ public class AircraftProjectionService {
         view.setStreamVersion(state.getVersion());
         view.setLastModifiedAt(state.getLastModifiedAt());
         view.setLastModifiedBy(state.getLastModifiedBy());
-        readViewRepository.save(view);
+        AircraftReadView savedView = readViewRepository.save(view);
+        applicationEventPublisher.publishEvent(new AircraftProjectedEvent(savedView));
     }
 
     private Aircraft syncLegacyAircraftTable(AircraftState state) {

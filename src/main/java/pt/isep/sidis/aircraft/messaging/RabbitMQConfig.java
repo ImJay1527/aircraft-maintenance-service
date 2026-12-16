@@ -68,6 +68,11 @@ public class RabbitMQConfig {
         return BindingBuilder.bind(aircraftQueue).to(aisafeExchange).with("flight.#");
     }
 
+    @Bean
+    public Binding peerAircraftEventsBinding(Queue aircraftQueue, TopicExchange aisafeExchange) {
+        return BindingBuilder.bind(aircraftQueue).to(aisafeExchange).with("aircraft.#");
+    }
+
     /**
      * Shared competing-consumer command queue for SFO Saga step T3 across replicas.
      * Unprocessable or dead-lettered commands route to saga.sfo.t3.dlq.

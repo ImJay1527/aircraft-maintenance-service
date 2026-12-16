@@ -7,16 +7,20 @@ import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 import pt.isep.sidis.aircraft.api.dto.AircraftStateResponseDTO;
 import pt.isep.sidis.aircraft.api.dto.StoredAircraftEventDTO;
+import pt.isep.sidis.aircraft.cqrs.queries.AircraftQueryService;
 import pt.isep.sidis.aircraft.eventsourcing.*;
+import pt.isep.sidis.aircraft.readmodel.AircraftReadModel;
+import pt.isep.sidis.aircraft.readmodel.MongoAircraftReadModel;
 
 import java.time.Instant;
 import java.time.format.DateTimeParseException;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
 /**
  * Assignment 3 (v3) REST API for Event-Sourced Aircraft State, Temporal Queries,
- * Audit Event Stream Inspection, and CQRS Read-Model Projection Rebuilds.
+ * Audit Event Stream Inspection, and CQRS Read-Model Projections.
  */
 @RestController
 @RequestMapping("/api/v3/aircraft")
@@ -25,24 +29,48 @@ public class AircraftV3Controller {
 
     private final AircraftEventStore eventStore;
     private final AircraftProjectionService projectionService;
+    private final AircraftQueryService queryService;
+    private final AircraftReadModel readModel;
 
-    public AircraftV3Controller(AircraftEventStore eventStore, AircraftProjectionService projectionService) {
+    public AircraftV3Controller(AircraftEventStore eventStore,
+                                AircraftProjectionService projectionService,
+                                AircraftQueryService queryService,
+                                AircraftReadModel readModel) {
         this.eventStore = eventStore;
         this.projectionService = projectionService;
+        this.queryService = queryService;
+        this.readModel = readModel;
     }
 
     @GetMapping
     @PreAuthorize("hasAnyRole('ADMIN', 'AUDITOR', 'ATCC', 'FLIGHT_PLANNER', 'AIRCRAFT_MECHANIC', 'MAINTENANCE_ENGINEER', 'MAINTENANCE_SUPERVISOR')")
-    @Operation(summary = "List all aircraft from the CQRS event-sourced read model")
+    @Operation(summary = "List all aircraft from the CQRS read model (MongoDB with PostgreSQL fallback)")
     public ResponseEntity<List<AircraftReadView>> listAircraft() {
-        return ResponseEntity.ok(projectionService.findAllReadViews());
+        return queryService.listAll().toOkResponse();
+    }
+
+    @GetMapping("/read-model/status")
+    @PreAuthorize("hasAnyRole('ADMIN', 'AUDITOR', 'ATCC', 'FLIGHT_PLANNER', 'AIRCRAFT_MECHANIC', 'MAINTENANCE_ENGINEER', 'MAINTENANCE_SUPERVISOR')")
+    @Operation(summary = "Inspect the operational state of the CQRS Read Model")
+    public ResponseEntity<Map<String, Object>> readModelStatus() {
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put("state", readModel.state().name());
+        body.put("ready", readModel.isReady());
+        body.put("lastSync", readModel.lastSync() != null ? readModel.lastSync().toString() : null);
+        body.put("collections", List.of(
+                MongoAircraftReadModel.AIRCRAFT_COLLECTION,
+                MongoAircraftReadModel.MAINTENANCE_COLLECTION,
+                MongoAircraftReadModel.AIRCRAFT_STATS_COLLECTION,
+                MongoAircraftReadModel.MODEL_STATS_COLLECTION
+        ));
+        return ResponseEntity.ok(body);
     }
 
     @GetMapping("/{id}")
     @PreAuthorize("hasAnyRole('ADMIN', 'AUDITOR', 'ATCC', 'FLIGHT_PLANNER', 'AIRCRAFT_MECHANIC', 'MAINTENANCE_ENGINEER', 'MAINTENANCE_SUPERVISOR')")
-    @Operation(summary = "Get current aircraft view from the CQRS read projection")
+    @Operation(summary = "Get current aircraft view from the CQRS read model (MongoDB with PostgreSQL fallback)")
     public ResponseEntity<AircraftReadView> getAircraft(@PathVariable String id) {
-        return ResponseEntity.ok(projectionService.findReadView(id));
+        return queryService.getByRegistration(id).toOkResponse();
     }
 
     @GetMapping("/{id}/state")
@@ -81,12 +109,13 @@ public class AircraftV3Controller {
 
     @PostMapping("/projections/rebuild")
     @PreAuthorize("hasAnyRole('ADMIN', 'MAINTENANCE_SUPERVISOR')")
-    @Operation(summary = "Rebuild all CQRS aircraft read projections from scratch by replaying all events")
+    @Operation(summary = "Rebuild all CQRS aircraft and maintenance read projections from scratch by replaying all events")
     public ResponseEntity<Map<String, Object>> rebuildProjections() {
         int rebuiltStreams = projectionService.rebuildAllFromScratch();
         return ResponseEntity.ok(Map.of(
                 "status", "REBUILT",
-                "rebuiltStreams", rebuiltStreams
+                "rebuiltStreams", rebuiltStreams,
+                "readModelState", readModel.state().name()
         ));
     }
 }

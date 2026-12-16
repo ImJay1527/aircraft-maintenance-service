@@ -1,5 +1,6 @@
 package pt.isep.sidis.aircraft.cqrs.handlers;
 
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import pt.isep.sidis.aircraft.cqrs.commands.*;
@@ -13,6 +14,8 @@ import pt.isep.sidis.aircraft.messaging.DomainEventPublisher;
 import pt.isep.sidis.aircraft.messaging.events.AircraftStatusChangedEvent;
 import pt.isep.sidis.aircraft.messaging.events.MaintenanceCompletedEvent;
 import pt.isep.sidis.aircraft.messaging.events.MaintenanceScheduledEvent;
+import pt.isep.sidis.aircraft.readmodel.MaintenanceReadView;
+import pt.isep.sidis.aircraft.readmodel.ReadModelProjectionListener.MaintenanceProjectedEvent;
 import pt.isep.sidis.aircraft.services.MaintenanceRecordService;
 
 import java.util.LinkedHashMap;
@@ -25,15 +28,18 @@ public class MaintenanceCommandHandler {
     private final DomainEventPublisher eventPublisher;
     private final AircraftEventStore eventStore;
     private final AircraftProjectionService projectionService;
+    private final ApplicationEventPublisher applicationEventPublisher;
 
     public MaintenanceCommandHandler(MaintenanceRecordService recordService,
                                      DomainEventPublisher eventPublisher,
                                      AircraftEventStore eventStore,
-                                     AircraftProjectionService projectionService) {
+                                     AircraftProjectionService projectionService,
+                                     ApplicationEventPublisher applicationEventPublisher) {
         this.recordService = recordService;
         this.eventPublisher = eventPublisher;
         this.eventStore = eventStore;
         this.projectionService = projectionService;
+        this.applicationEventPublisher = applicationEventPublisher;
     }
 
     @Transactional
@@ -80,12 +86,15 @@ public class MaintenanceCommandHandler {
                 record.getAircraft().getTotalFlightHours()
         ));
 
+        applicationEventPublisher.publishEvent(new MaintenanceProjectedEvent(MaintenanceReadView.from(record)));
         return record;
     }
 
     @Transactional
     public MaintenanceRecord handle(StartMaintenanceCommand command) {
-        return recordService.startRecord(command.recordId(), command.version());
+        MaintenanceRecord started = recordService.startRecord(command.recordId(), command.version());
+        applicationEventPublisher.publishEvent(new MaintenanceProjectedEvent(MaintenanceReadView.from(started)));
+        return started;
     }
 
     @Transactional
@@ -124,6 +133,7 @@ public class MaintenanceCommandHandler {
                 record.getAircraft().getTotalFlightHours()
         ));
 
+        applicationEventPublisher.publishEvent(new MaintenanceProjectedEvent(MaintenanceReadView.from(record)));
         return record;
     }
 
@@ -152,6 +162,7 @@ public class MaintenanceCommandHandler {
                 record.getAircraft().getTotalFlightHours()
         ));
 
+        applicationEventPublisher.publishEvent(new MaintenanceProjectedEvent(MaintenanceReadView.from(record)));
         return record;
     }
 }

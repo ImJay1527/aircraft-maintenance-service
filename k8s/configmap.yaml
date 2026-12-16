@@ -6,10 +6,13 @@ metadata:
   labels:
     app: aircraft-maintenance-service
 data:
-  SPRING_PROFILES_ACTIVE: "postgres,tls,oauth2,observability"
+  SPRING_PROFILES_ACTIVE: "postgres,cqrs,tls,oauth2,observability"
   PORT: "8081"
   DB_URL: "jdbc:postgresql://aircraft-db:5432/aircraft"
   DDL_AUTO: "update"
+  READ_DB_HOST: "aircraft-read-db"
+  READ_DB_PORT: "27017"
+  READ_DB_NAME: "aircraft_read"
   MIN_TURNAROUND_MINUTES: "38"
   EVENT_SNAPSHOT_INTERVAL: "6"
   RABBITMQ_HOST: "rabbitmq"

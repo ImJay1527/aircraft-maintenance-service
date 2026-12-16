@@ -117,4 +117,19 @@ class AircraftV3ControllerTest {
         assertThat(readViewRepository.findById(reg).get().getCertificationCategory()).isEqualTo("CAT_E");
         assertThat(readViewRepository.findById(reg).get().getMinRunwayLengthMeters()).isEqualTo(2800);
     }
+
+    @Test
+    @WithMockUser(username = "auditor.user", roles = "AUDITOR")
+    void shouldExposeReadModelStatusAndCqrsProvenanceHeaders() throws Exception {
+        mockMvc.perform(get("/api/v3/aircraft/read-model/status"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.state").value("DISABLED"))
+                .andExpect(jsonPath("$.collections[0]").value("aircraft_views"))
+                .andExpect(jsonPath("$.collections[1]").value("maintenance_views"));
+
+        mockMvc.perform(get("/api/v3/aircraft/CS-TPA"))
+                .andExpect(status().isOk())
+                .andExpect(header().string("X-Read-Side", "write-side"))
+                .andExpect(header().string("X-Read-Model", "DISABLED"));
+    }
 }

@@ -3,6 +3,8 @@ package pt.isep.sidis.aircraft.bootstrap;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.boot.CommandLineRunner;
+import org.springframework.core.Ordered;
+import org.springframework.core.annotation.Order;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 import pt.isep.sidis.aircraft.domain.Aircraft;
@@ -31,6 +33,7 @@ import java.util.Map;
  * allowing flight-operations-service, maintenance flows, and Postman test collections to validate real operations.
  */
 @Component
+@Order(Ordered.HIGHEST_PRECEDENCE + 10)
 @org.springframework.boot.autoconfigure.condition.ConditionalOnProperty(
         name = "aircraft.bootstrap.enabled",
         havingValue = "true",
