@@ -29,7 +29,7 @@ import java.util.Map;
 
 /**
  * Bootstraps initial aircraft models, aircraft instances, maintenance templates, and maintenance records.
- * Follows the service contract specified in HANDOFF.md and docs/service-contracts.md,
+ * Follows the service contract specified in docs/service-contracts.md,
  * allowing flight-operations-service, maintenance flows, and Postman test collections to validate real operations.
  */
 @Component

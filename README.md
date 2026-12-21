@@ -94,7 +94,7 @@ Builds multi-stage Docker images (Temurin 21) and orchestrates 3 instances with 
 
 ### Option C: Single Instance via Maven (Including Assignment 3 Profiles)
 ```bash
-export JAVA_HOME=/home/andrepm2004/.jdks/corretto-21.0.12.1
+export JAVA_HOME=/path/to/jdk-21
 
 # Default local profile:
 ./mvnw spring-boot:run

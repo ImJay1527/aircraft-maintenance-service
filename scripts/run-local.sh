@@ -8,9 +8,14 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-if [[ -z "${JAVA_HOME:-}" && -d "/home/andrepm2004/.jdks/corretto-21.0.12.1" ]]; then
-  export JAVA_HOME="/home/andrepm2004/.jdks/corretto-21.0.12.1"
-  export PATH="$JAVA_HOME/bin:$PATH"
+if [[ -z "${JAVA_HOME:-}" ]]; then
+  for candidate in "$HOME"/.jdks/*21*; do
+    if [[ -d "$candidate" ]]; then
+      export JAVA_HOME="$candidate"
+      export PATH="$JAVA_HOME/bin:$PATH"
+      break
+    fi
+  done
 fi
 
 N=2
