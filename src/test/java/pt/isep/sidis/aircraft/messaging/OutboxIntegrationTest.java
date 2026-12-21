@@ -1,19 +1,38 @@
 package pt.isep.sidis.aircraft.messaging;
 
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
+import org.slf4j.MDC;
+import org.springframework.amqp.core.Message;
+import org.springframework.amqp.rabbit.core.RabbitOperations;
+import org.springframework.amqp.rabbit.core.RabbitTemplate;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.test.util.ReflectionTestUtils;
+import org.springframework.transaction.TransactionStatus;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 import pt.isep.sidis.aircraft.messaging.events.AircraftStatusChangedEvent;
 import pt.isep.sidis.aircraft.messaging.outbox.OutboxDispatcher;
 import pt.isep.sidis.aircraft.messaging.outbox.OutboxEvent;
 import pt.isep.sidis.aircraft.messaging.outbox.OutboxEventRepository;
 
 import java.util.List;
+import java.util.function.Consumer;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
-@SpringBootTest(properties = {"spring.rabbitmq.port=59999", "aisafe.outbox.interval-ms=60000"})
+@SpringBootTest(properties = {
+        "spring.rabbitmq.port=59999",
+        "aisafe.outbox.interval-ms=60000",
+        "spring.rabbitmq.template.observation-enabled=true"
+})
 public class OutboxIntegrationTest {
 
     @Autowired
@@ -25,16 +44,32 @@ public class OutboxIntegrationTest {
     @Autowired
     private OutboxDispatcher outboxDispatcher;
 
+    @Autowired
+    private RabbitTemplate rabbitTemplate;
+
+    @Test
+    void rabbitTemplateHonorsSpringBootObservationProperty() {
+        assertThat(ReflectionTestUtils.getField(rabbitTemplate, "observationEnabled")).isEqualTo(true);
+    }
+
     @Test
     @Transactional
-    void shouldEnqueueEventInOutboxTableOnPublish() {
+    void shouldEnqueueEventInOutboxTableWithW3CTraceparentOnPublish() {
         long countBefore = outboxEventRepository.count();
+        String traceId = "4bf92f3577b34da6a3ce929d0e0e4736";
+        String spanId = "00f067aa0ba902b7";
 
-        AircraftStatusChangedEvent event = new AircraftStatusChangedEvent(
-                "CS-TPA", "AVAILABLE", "UNDER_MAINTENANCE", 1250.0
-        );
-
-        domainEventPublisher.publishAircraftStatusChanged(event);
+        MDC.put("traceId", traceId);
+        MDC.put("spanId", spanId);
+        try {
+            AircraftStatusChangedEvent event = new AircraftStatusChangedEvent(
+                    "CS-TPA", "AVAILABLE", "UNDER_MAINTENANCE", 1250.0
+            );
+            domainEventPublisher.publishAircraftStatusChanged(event);
+        } finally {
+            MDC.remove("traceId");
+            MDC.remove("spanId");
+        }
 
         List<OutboxEvent> all = outboxEventRepository.findAll();
         assertThat(all.size()).isGreaterThan((int) countBefore);
@@ -43,6 +78,51 @@ public class OutboxIntegrationTest {
         assertThat(last.getRoutingKey()).isEqualTo(RabbitMQConfig.ROUTING_KEY_AIRCRAFT_STATUS);
         assertThat(last.getPayload()).contains("CS-TPA");
         assertThat(last.getStatus()).isEqualTo("PENDING");
+        assertThat(last.getTraceparent()).isEqualTo("00-" + traceId + "-" + spanId + "-01");
+    }
+
+    @Test
+    void dispatcherPropagatesSavedTraceparentAndTracestateToAmqpMessage() {
+        OutboxEventRepository mockRepo = mock(OutboxEventRepository.class);
+        RabbitTemplate mockTemplate = mock(RabbitTemplate.class);
+        RabbitOperations mockOps = mock(RabbitOperations.class);
+        TransactionTemplate mockTx = mock(TransactionTemplate.class);
+
+        String traceparent = "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01";
+        String tracestate = "aisafe=t3";
+        OutboxEvent event = new OutboxEvent(
+                "evt-outbox-trace-1",
+                "AircraftStatusChanged",
+                RabbitMQConfig.ROUTING_KEY_AIRCRAFT_STATUS,
+                "{\"registration\":\"CS-TPA\"}",
+                traceparent,
+                tracestate
+        );
+
+        when(mockRepo.findTop50ByStatusOrderByIdAsc("PENDING")).thenReturn(List.of(event));
+        doAnswer(invocation -> {
+            Consumer<TransactionStatus> action = invocation.getArgument(0);
+            action.accept(mock(TransactionStatus.class));
+            return null;
+        }).when(mockTx).executeWithoutResult(any());
+        when(mockTemplate.invoke(any())).thenAnswer(invocation -> {
+            RabbitOperations.OperationsCallback<?> callback = invocation.getArgument(0);
+            return callback.doInRabbit(mockOps);
+        });
+
+        OutboxDispatcher unitDispatcher = new OutboxDispatcher(
+                mockRepo, mockTemplate, mockTx, RabbitMQConfig.EXCHANGE_NAME, 60000L);
+        unitDispatcher.dispatchPending();
+
+        ArgumentCaptor<Message> msgCaptor = ArgumentCaptor.forClass(Message.class);
+        verify(mockOps).send(eq(RabbitMQConfig.EXCHANGE_NAME), eq(RabbitMQConfig.ROUTING_KEY_AIRCRAFT_STATUS), msgCaptor.capture());
+        verify(mockOps).waitForConfirmsOrDie(5000);
+        verify(mockRepo).delete(event);
+
+        Message sent = msgCaptor.getValue();
+        assertThat(sent.getMessageProperties().getHeaders().get("traceparent")).isEqualTo(traceparent);
+        assertThat(sent.getMessageProperties().getHeaders().get("tracestate")).isEqualTo(tracestate);
+        assertThat(sent.getMessageProperties().getMessageId()).isEqualTo("evt-outbox-trace-1");
     }
 
     @Test

@@ -47,12 +47,18 @@ spec:
             allowPrivilegeEscalation: false
             capabilities:
               drop: ["ALL"]
+          startupProbe:
+            httpGet:
+              path: /actuator/health/liveness
+              port: 8081
+              scheme: HTTPS
+            periodSeconds: 5
+            failureThreshold: 24
           livenessProbe:
             httpGet:
               path: /actuator/health/liveness
               port: 8081
               scheme: HTTPS
-            initialDelaySeconds: 30
             periodSeconds: 10
             failureThreshold: 3
           readinessProbe:
@@ -60,7 +66,6 @@ spec:
               path: /actuator/health/readiness
               port: 8081
               scheme: HTTPS
-            initialDelaySeconds: 20
             periodSeconds: 5
             failureThreshold: 3
           resources:

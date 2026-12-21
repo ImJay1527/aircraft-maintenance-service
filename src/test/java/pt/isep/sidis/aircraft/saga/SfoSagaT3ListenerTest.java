@@ -212,4 +212,49 @@ class SfoSagaT3ListenerTest {
         assertThat(processed.getMessageProperties().getDeliveryMode())
                 .isEqualTo(org.springframework.amqp.core.MessageDeliveryMode.PERSISTENT);
     }
+
+    @Test
+    void incomingTraceparentAndTracestatePropagateToReplyHeaders() throws Exception {
+        RabbitTemplate mockTemplate = mock(RabbitTemplate.class);
+        SimpleMeterRegistry metrics = new SimpleMeterRegistry();
+        SfoSagaT3Listener listener = buildListener(mockTemplate, metrics);
+
+        String traceparent = "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01";
+        String tracestate = "vendor=aisafe";
+
+        String reserveJson = """
+                {
+                  "sagaId": "saga-trace-1",
+                  "eventId": "evt-trace-1",
+                  "step": "T3",
+                  "action": "ReserveAircraft",
+                  "aircraftRegistration": "CS-TPA",
+                  "flightNumber": "TP888",
+                  "departure": "2026-12-24T10:00:00Z",
+                  "arrival": "2026-12-24T12:00:00Z"
+                }
+                """;
+        MessageProperties props = new MessageProperties();
+        props.setHeader("traceparent", traceparent);
+        props.setHeader("tracestate", tracestate);
+        Message incoming = new Message(reserveJson.getBytes(StandardCharsets.UTF_8), props);
+
+        listener.onAmqpMessage(incoming, RabbitMQConfig.ROUTING_KEY_SAGA_T3_COMMAND);
+
+        ArgumentCaptor<MessagePostProcessor> mppCaptor = ArgumentCaptor.forClass(MessagePostProcessor.class);
+        ArgumentCaptor<Object> replyCaptor = ArgumentCaptor.forClass(Object.class);
+        verify(mockTemplate).convertAndSend(
+                eq(RabbitMQConfig.EXCHANGE_NAME),
+                eq(RabbitMQConfig.ROUTING_KEY_SAGA_T3_REPLY),
+                replyCaptor.capture(),
+                mppCaptor.capture()
+        );
+
+        Message simulatedConverted = new org.springframework.amqp.support.converter.Jackson2JsonMessageConverter(objectMapper)
+                .toMessage(replyCaptor.getValue(), new MessageProperties());
+        Message processed = mppCaptor.getValue().postProcessMessage(simulatedConverted);
+
+        assertThat(processed.getMessageProperties().getHeaders().get("traceparent")).isEqualTo(traceparent);
+        assertThat(processed.getMessageProperties().getHeaders().get("tracestate")).isEqualTo(tracestate);
+    }
 }

@@ -94,11 +94,21 @@ public class SfoSagaT3Listener {
             throw new AmqpRejectAndDontRequeueException("SFO T3 command requires non-blank sagaId and eventId");
         }
 
-        SfoSagaT3Reply reply = processAndPublishReply(command, routingKey);
+        String incomingTraceparent = extractHeader(message, "traceparent");
+        String incomingTracestate = extractHeader(message, "tracestate");
+
+        SfoSagaT3Reply reply = processAndPublishReply(command, routingKey, incomingTraceparent, incomingTracestate);
         log.info("Published SFO T3 reply [{}] for saga {} aircraft {}", reply.result(), reply.sagaId(), reply.aircraftRegistration());
     }
 
     public SfoSagaT3Reply processAndPublishReply(SfoSagaT3Command command, String routingKey) {
+        return processAndPublishReply(command, routingKey, null, null);
+    }
+
+    public SfoSagaT3Reply processAndPublishReply(SfoSagaT3Command command,
+                                                 String routingKey,
+                                                 String incomingTraceparent,
+                                                 String incomingTracestate) {
         SfoSagaT3Reply reply = handleCommand(command, routingKey);
         rabbitTemplate.convertAndSend(exchangeName, replyRoutingKey, reply, msg -> {
             msg.getMessageProperties().setDeliveryMode(MessageDeliveryMode.PERSISTENT);
@@ -111,10 +121,30 @@ public class SfoSagaT3Listener {
                 msg.getMessageProperties().setHeader("eventId", reply.eventId());
             }
             msg.getMessageProperties().setHeader("step", STEP_T3);
+            if (incomingTraceparent != null && !incomingTraceparent.isBlank()
+                    && !msg.getMessageProperties().getHeaders().containsKey("traceparent")) {
+                msg.getMessageProperties().setHeader("traceparent", incomingTraceparent);
+            }
+            if (incomingTracestate != null && !incomingTracestate.isBlank()
+                    && !msg.getMessageProperties().getHeaders().containsKey("tracestate")) {
+                msg.getMessageProperties().setHeader("tracestate", incomingTracestate);
+            }
             msg.getMessageProperties().getHeaders().remove("__TypeId__");
             return msg;
         });
         return reply;
+    }
+
+    private String extractHeader(Message message, String headerName) {
+        if (message == null || message.getMessageProperties() == null) {
+            return null;
+        }
+        Object value = message.getMessageProperties().getHeaders().get(headerName);
+        if (value == null) {
+            return null;
+        }
+        String text = String.valueOf(value).trim();
+        return text.isEmpty() ? null : text;
     }
 
     public SfoSagaT3Reply handleCommand(SfoSagaT3Command command, String routingKey) {

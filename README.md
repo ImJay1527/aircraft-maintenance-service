@@ -122,12 +122,12 @@ With instances running, execute the automated demonstration script to validate d
 ```
 *Outputs color-coded validation of Local Hit, P2P Forwarding, Reverse Forwarding, Loop Prevention, Security Boundary, and Maintenance Reports.*
 
-### 2. JUnit & Pact Automated Test Suite (195 Tests)
+### 2. JUnit & Pact Automated Test Suite (198 Tests)
 ```bash
 FORCE_LOCAL=1 ./scripts/generate-dev-certs.sh
 ./mvnw clean test
 ```
-*Executes 195 unit, integration, and Pact D0 contract tests covering Event Sourcing (N=6 snapshots, temporal queries, upcasting, CQRS rebuild), Polyglot MongoDB CQRS Read Model (`MongoAircraftReadModel`, `AircraftQueryService`, `MaintenanceQueryService`, failover to write side), SFO Step T3 (38-min turnaround, isolation countermeasures, AMQP listener, idempotency, DLQ, Pact D0 provider verification), OAuth2/Keycloak JWKS & RBAC matrix, TLS 1.3 mTLS, Observability probes/Prometheus, 3-instance cluster replication, Outbox, and RabbitMQ messaging.*
+*Executes 198 unit, integration, and Pact D0 contract tests covering Event Sourcing (N=6 snapshots, temporal queries, upcasting, CQRS rebuild), Polyglot MongoDB CQRS Read Model (`MongoAircraftReadModel`, `AircraftQueryService`, `MaintenanceQueryService`, failover to write side), SFO Step T3 (38-min turnaround, isolation countermeasures, AMQP listener, idempotency, DLQ, Pact D0 provider verification), W3C `traceparent`/`tracestate` propagation across AMQP and Outbox, OAuth2/Keycloak JWKS & RBAC matrix, TLS 1.3 mTLS, Observability probes/Prometheus, 3-instance cluster replication, Outbox, and RabbitMQ messaging.*
 
 ### 3. Newman / Postman Collection
 ```bash

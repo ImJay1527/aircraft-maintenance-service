@@ -8,7 +8,9 @@ import org.springframework.amqp.rabbit.connection.ConnectionFactory;
 import org.springframework.amqp.rabbit.core.RabbitTemplate;
 import org.springframework.amqp.support.converter.Jackson2JsonMessageConverter;
 import org.springframework.amqp.support.converter.MessageConverter;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.boot.autoconfigure.amqp.RabbitTemplateConfigurer;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
@@ -120,8 +122,14 @@ public class RabbitMQConfig {
     }
 
     @Bean
-    public RabbitTemplate rabbitTemplate(ConnectionFactory connectionFactory, MessageConverter jsonMessageConverter) {
+    public RabbitTemplate rabbitTemplate(ConnectionFactory connectionFactory,
+                                         MessageConverter jsonMessageConverter,
+                                         ObjectProvider<RabbitTemplateConfigurer> configurerProvider) {
         RabbitTemplate template = new RabbitTemplate(connectionFactory);
+        RabbitTemplateConfigurer configurer = configurerProvider.getIfAvailable();
+        if (configurer != null) {
+            configurer.configure(template, connectionFactory);
+        }
         template.setMessageConverter(jsonMessageConverter);
         return template;
     }

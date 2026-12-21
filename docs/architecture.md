@@ -798,7 +798,7 @@ Every HTTP request is traced through `RequestTracingFilter` (MDC `traceId`, `spa
 
 The architecture has been empirically validated across multiple automated and interactive suites:
 
-1. **JUnit 5, Mockito, MockMvc & Pact Provider Automated Suite (195/195 Pass with 0 Failures):**
+1. **JUnit 5, Mockito, MockMvc & Pact Provider Automated Suite (198/198 Pass with 0 Failures):**
    * **Event Sourcing & Temporal Queries (`AircraftEventStoreTest`, `AircraftV3ControllerTest`):** Append-only stream optimistic concurrency, $N=6$ snapshots, in-memory `AircraftEventUpcaster`, `GET /api/v3/aircraft/{id}/state?at=...`, immutable audit events (`causedBy`), read-model status (`GET /api/v3/aircraft/read-model/status`), and full CQRS `projections/rebuild`.
    * **Polyglot MongoDB CQRS Read Model (`CqrsReadModelQueryTest`):** Verifies version-guarded upserts in `MongoAircraftReadModel` (`aircraft_views`, `maintenance_views`, materialized `aircraft_maintenance_stats` and `model_maintenance_stats`), `X-Read-Side` / `X-Read-Model` provenance headers, and fast failover to PostgreSQL when MongoDB becomes `STALE` or unavailable.
    * **SFO Step T3, AMQP Idempotency & Pact D0 (`AircraftReservationServiceTest`, `SfoSagaT3ListenerTest`, `SfoSagaT3PactProviderTest`):** Enforces $38\text{ min}$ turnaround buffers, semantic `PENDING` locks, pessimistic/optimistic concurrency under race simulations, idempotent duplicate `eventId` handling (`RESERVED` and `REJECTED`), `ReleaseAircraft` compensation, DLQ poison rejection (`saga.sfo.t3.dlq`), Prometheus T3 metrics, and Pact D0 message contract verification (`RESERVED`, `REJECTED`, `RELEASED`).

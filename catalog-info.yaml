@@ -13,6 +13,7 @@ metadata:
     - spring-boot
     - event-sourcing
     - cqrs
+    - mongodb
     - mtls
     - oauth2
 spec:
@@ -26,6 +27,7 @@ spec:
     - aircraft-internal-api
   dependsOn:
     - resource:default/aircraft-db
+    - resource:default/aircraft-read-db
     - resource:default/rabbitmq
     - resource:default/keycloak
 ---
