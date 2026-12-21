@@ -8,6 +8,17 @@ These manifests target **k3s** (single-node Kubernetes cluster) with:
 - **Liveness & Readiness Probes** (`/actuator/health/liveness` and `/actuator/health/readiness` checking DB + RabbitMQ)
 - **Zero Secrets in Git**: PKI certificates and credentials are injected strictly via Kubernetes Secrets at deploy time.
 
+## Quick Start (One-Command Deployment on k3s)
+```bash
+# Deploy the full stack (Private CA certs + image import + Postgres + MongoDB + Keycloak + RabbitMQ AMQPS + 2 replicas):
+./scripts/deploy-k3s.sh
+
+# Tear down workloads:
+./scripts/deploy-k3s.sh --down
+```
+
+Or follow the manual steps below:
+
 ## 1. Generate Local Private CA & PKI Certificates (with k3s Service SANs)
 ```bash
 FORCE_LOCAL=1 ./scripts/generate-dev-certs.sh
