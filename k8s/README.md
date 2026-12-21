@@ -51,7 +51,8 @@ k3s kubectl -n aisafe create secret generic keycloak-secrets \
   --from-literal=KC_BOOTSTRAP_ADMIN_USERNAME=admin \
   --from-literal=KC_BOOTSTRAP_ADMIN_PASSWORD=change-me-kc-admin \
   --from-literal=FLIGHTOPS_OAUTH2_CLIENT_SECRET=change-me-flightops-secret \
-  --from-literal=AIRPORTS_OAUTH2_CLIENT_SECRET=change-me-airports-secret
+  --from-literal=AIRPORTS_OAUTH2_CLIENT_SECRET=change-me-airports-secret \
+  --from-literal=DEMO_USER_PASSWORD=change-me-demo-pass
 ```
 
 ## 4. Deploy Database, Keycloak, RabbitMQ AMQPS, and Microservice Replicas on k3s

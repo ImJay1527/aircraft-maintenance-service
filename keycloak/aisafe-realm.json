@@ -120,6 +120,54 @@
       "enabled": true,
       "serviceAccountClientId": "airports-routes-service",
       "realmRoles": ["SERVICE"]
+    },
+    {
+      "username": "admin.user",
+      "enabled": true,
+      "emailVerified": true,
+      "firstName": "Admin",
+      "lastName": "AISafe",
+      "email": "admin@aisafe.local",
+      "credentials": [
+        { "type": "password", "value": "${DEMO_USER_PASSWORD}", "temporary": false }
+      ],
+      "realmRoles": ["ADMIN"]
+    },
+    {
+      "username": "planner.user",
+      "enabled": true,
+      "emailVerified": true,
+      "firstName": "Flight",
+      "lastName": "Planner",
+      "email": "planner@aisafe.local",
+      "credentials": [
+        { "type": "password", "value": "${DEMO_USER_PASSWORD}", "temporary": false }
+      ],
+      "realmRoles": ["FLIGHT_PLANNER"]
+    },
+    {
+      "username": "engineer.user",
+      "enabled": true,
+      "emailVerified": true,
+      "firstName": "Maintenance",
+      "lastName": "Engineer",
+      "email": "engineer@aisafe.local",
+      "credentials": [
+        { "type": "password", "value": "${DEMO_USER_PASSWORD}", "temporary": false }
+      ],
+      "realmRoles": ["MAINTENANCE_ENGINEER"]
+    },
+    {
+      "username": "auditor.user",
+      "enabled": true,
+      "emailVerified": true,
+      "firstName": "Compliance",
+      "lastName": "Auditor",
+      "email": "auditor@aisafe.local",
+      "credentials": [
+        { "type": "password", "value": "${DEMO_USER_PASSWORD}", "temporary": false }
+      ],
+      "realmRoles": ["AUDITOR"]
     }
   ]
 }

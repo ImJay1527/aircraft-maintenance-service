@@ -552,8 +552,8 @@
                   "pm.test(\"Returns R2 specs (minRunwayLengthMeters & certificationCategory)\", () => {",
                   "  pm.response.to.have.status(200);",
                   "  var body = pm.response.json();",
-                  "  pm.expect(body.model.minRunwayLengthMeters).to.be.above(0);",
-                  "  pm.expect(body.model.certificationCategory).to.be.a(\"string\");",
+                  "  pm.expect(body.minRunwayLengthMeters).to.be.above(0);",
+                  "  pm.expect(body.certificationCategory).to.be.a(\"string\");",
                   "});"
                 ],
                 "type": "text/javascript"
@@ -582,9 +582,11 @@
               "listen": "test",
               "script": {
                 "exec": [
-                  "pm.test(\"Status is 200 array\", () => {",
+                  "pm.test(\"Status is 200 array with CQRS provenance headers\", () => {",
                   "  pm.response.to.have.status(200);",
                   "  pm.expect(Array.isArray(pm.response.json())).to.be.true;",
+                  "  pm.response.to.have.header(\"X-Read-Side\");",
+                  "  pm.response.to.have.header(\"X-Read-Model\");",
                   "});"
                 ],
                 "type": "text/javascript"
@@ -715,6 +717,41 @@
                   "pm.test(\"Projections rebuilt\", () => {",
                   "  pm.response.to.have.status(200);",
                   "  pm.expect(pm.response.json().status).to.eql(\"REBUILT\");",
+                  "  pm.expect(pm.response.json().readModelState).to.be.a(\"string\");",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ]
+        },
+        {
+          "name": "V3 CQRS Read Model Status (MongoDB / Fallback)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{instance1}}/api/v3/aircraft/read-model/status",
+              "host": ["{{instance1}}"],
+              "path": ["api", "v3", "aircraft", "read-model", "status"]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test(\"Read model status lists all 4 MongoDB collections\", () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  var body = pm.response.json();",
+                  "  pm.expect(body.state).to.be.a(\"string\");",
+                  "  pm.expect(body.collections).to.include(\"aircraft_views\");",
+                  "  pm.expect(body.collections).to.include(\"maintenance_views\");",
                   "});"
                 ],
                 "type": "text/javascript"

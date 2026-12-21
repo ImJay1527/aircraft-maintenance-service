@@ -40,8 +40,9 @@ The system architecture is grounded in foundational distributed systems theory:
    * Inter-service boundary (`/internal/**`) strictly requires `ROLE_SERVICE` (plus valid mTLS 1.3 client cert when `tls` profile is active); RabbitMQ connections support **AMQPS TLS 1.3**.
    * Public APIs (`/api/**`, `/api/v3/**`) protected via RBAC (`ADMIN`, `FLIGHT_PLANNER`, `MAINTENANCE_ENGINEER`, `AUDITOR` read-only, plus backward-compatible A1/A2 roles).
    * Immutable Event Store records (`causedBy` principal) and `AuditLogFilter` (`AUDIT` logger) provide non-repudiation audit trails.
-7. **Event Sourcing, CQRS Projections & SFO T3 Engine (WP1, Group 8):**
+7. **Event Sourcing, Polyglot CQRS Read Model & SFO T3 Engine (WP1, Group 8):**
    * Append-only event stream (`aircraft_events`) with optimistic concurrency, snapshots every **$N = 6$ events**, in-memory event schema upcasting, and temporal state reconstruction (`/api/v3/aircraft/{id}/state?at=...`).
+   * **Polyglot CQRS Read Model (`cqrs` profile):** Dedicated MongoDB read database (`aircraft-read-db`, `k8s/mongodb.yaml`) with 4 denormalized collections (`aircraft_views`, `maintenance_views`, `aircraft_maintenance_stats`, `model_maintenance_stats`), updated post-commit (`ReadModelProjectionListener`) and across replicas via RabbitMQ `aircraft.#` bindings, with fast failover to PostgreSQL (`X-Read-Side` / `X-Read-Model` headers) and `GET /api/v3/aircraft/read-model/status`.
    * `AircraftReservationService` enforces Group 8 **$38\text{ min}$** turnaround buffers, semantic `PENDING` locks, and R2 model specs (`minRunwayLengthMeters`, `certificationCategory`).
 8. **Observability & Container Hardening (WP2 & WP5):**
    * Non-root multi-stage container (`USER 1001:1001`), Kubernetes liveness/readiness probes, `/actuator/prometheus` p50/p95/p99 histograms, OpenTelemetry OTLP tracing, and structured JSON logging (`observability` profile).
@@ -101,8 +102,8 @@ export JAVA_HOME=/home/andrepm2004/.jdks/corretto-21.0.12.1
 # Generate local Private CA & PKI certificates (never committed to Git):
 FORCE_LOCAL=1 ./scripts/generate-dev-certs.sh
 
-# Run with TLS 1.3 mTLS + AMQPS, Keycloak OAuth2, and Observability (JSON logs + OTel + Prometheus):
-./mvnw spring-boot:run -Dspring-boot.run.profiles=tls,oauth2,observability
+# Run with PostgreSQL, MongoDB CQRS Read Model, TLS 1.3 mTLS + AMQPS, Keycloak OAuth2, and Observability:
+./mvnw spring-boot:run -Dspring-boot.run.profiles=postgres,cqrs,tls,oauth2,observability
 ```
 Keycloak realm import configuration is provided in `keycloak/aisafe-realm.json` (credentials injected via environment variables / Kubernetes Secrets).
 
@@ -121,12 +122,12 @@ With instances running, execute the automated demonstration script to validate d
 ```
 *Outputs color-coded validation of Local Hit, P2P Forwarding, Reverse Forwarding, Loop Prevention, Security Boundary, and Maintenance Reports.*
 
-### 2. JUnit & Pact Automated Test Suite (187 Tests)
+### 2. JUnit & Pact Automated Test Suite (195 Tests)
 ```bash
 FORCE_LOCAL=1 ./scripts/generate-dev-certs.sh
 ./mvnw clean test
 ```
-*Executes 187 unit, integration, and Pact D0 contract tests covering Event Sourcing (N=6 snapshots, temporal queries, upcasting, CQRS rebuild), SFO Step T3 (38-min turnaround, isolation countermeasures, AMQP listener, idempotency, DLQ, Pact D0 provider verification), OAuth2/Keycloak JWKS & RBAC matrix, TLS 1.3 mTLS, Observability probes/Prometheus, 3-instance cluster replication, Outbox, and RabbitMQ messaging.*
+*Executes 195 unit, integration, and Pact D0 contract tests covering Event Sourcing (N=6 snapshots, temporal queries, upcasting, CQRS rebuild), Polyglot MongoDB CQRS Read Model (`MongoAircraftReadModel`, `AircraftQueryService`, `MaintenanceQueryService`, failover to write side), SFO Step T3 (38-min turnaround, isolation countermeasures, AMQP listener, idempotency, DLQ, Pact D0 provider verification), OAuth2/Keycloak JWKS & RBAC matrix, TLS 1.3 mTLS, Observability probes/Prometheus, 3-instance cluster replication, Outbox, and RabbitMQ messaging.*
 
 ### 3. Newman / Postman Collection
 ```bash

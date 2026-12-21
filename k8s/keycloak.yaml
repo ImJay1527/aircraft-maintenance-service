@@ -53,6 +53,11 @@ spec:
                 secretKeyRef:
                   name: keycloak-secrets
                   key: AIRPORTS_OAUTH2_CLIENT_SECRET
+            - name: DEMO_USER_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: keycloak-secrets
+                  key: DEMO_USER_PASSWORD
           readinessProbe:
             tcpSocket:
               port: 8080
