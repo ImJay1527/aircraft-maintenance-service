@@ -58,15 +58,18 @@ spec:
                 secretKeyRef:
                   name: keycloak-secrets
                   key: DEMO_USER_PASSWORD
+          startupProbe:
+            tcpSocket:
+              port: 8080
+            periodSeconds: 5
+            failureThreshold: 36
           readinessProbe:
             tcpSocket:
               port: 8080
-            initialDelaySeconds: 20
             periodSeconds: 10
           livenessProbe:
             tcpSocket:
               port: 8080
-            initialDelaySeconds: 30
             periodSeconds: 15
           resources:
             requests:

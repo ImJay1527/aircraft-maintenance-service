@@ -6,6 +6,9 @@ on:
   pull_request:
     branches: [ main ]
 
+permissions:
+  contents: read
+
 jobs:
   build-and-test:
     runs-on: ubuntu-latest
@@ -20,14 +23,21 @@ jobs:
           java-version: '21'
           cache: maven
 
+      - name: Validate Kubernetes and Backstage YAML manifests
+        run: |
+          python3 -c "
+          import glob, yaml
+          for f in sorted(glob.glob('k8s/*.yaml') + ['catalog-info.yaml']):
+              with open(f) as fh:
+                  docs = list(yaml.safe_load_all(fh))
+              print(f'Valid YAML: {f} ({len(docs)} docs)')
+          "
+
       - name: Generate ephemeral dev PKI for TLS/mTLS tests
         run: FORCE_LOCAL=1 ./scripts/generate-dev-certs.sh
 
-      - name: Run build and unit/integration tests
-        run: ./mvnw -B test
-
-      - name: Build application JAR
-        run: ./mvnw -B package -DskipTests
+      - name: Build, run all tests (unit, integration, Pact D0), and package JAR
+        run: ./mvnw -B verify
 
       - name: Build and verify non-root Docker image
         run: |
@@ -35,3 +45,11 @@ jobs:
           IMAGE_USER=$(docker inspect --format='{{.Config.User}}' aircraft-maintenance-service:ci)
           echo "Configured container user: $IMAGE_USER"
           test "$IMAGE_USER" = "1001:1001"
+
+      - name: Scan container image for vulnerabilities (Trivy)
+        uses: aquasecurity/trivy-action@0.28.0
+        with:
+          image-ref: 'aircraft-maintenance-service:ci'
+          format: 'table'
+          severity: 'CRITICAL,HIGH'
+          exit-code: '0'

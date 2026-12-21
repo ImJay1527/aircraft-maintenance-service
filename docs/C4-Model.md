@@ -413,9 +413,9 @@ sequenceDiagram
 
 ---
 
-## Assignment 3 Extensions (Event Sourcing, T3 Saga Engine, Zero-Trust Security & Kubernetes)
+## Assignment 3 Extensions (Polyglot CQRS, Event Sourcing, T3 Saga Engine, Zero-Trust Security & k3s)
 
-### Level 3 Extension: Event Sourcing, Security & SFO T3 Components
+### Level 3 Extension: Polyglot CQRS, Event Sourcing, Security & SFO T3 Components
 
 ```mermaid
 %% C4 Level 3 - Assignment 3 Extension Inside aircraft-maintenance-service
@@ -423,11 +423,16 @@ flowchart TB
     classDef sec fill:#b45309,stroke:#78350f,color:#fff;
     classDef ctrl fill:#1168bd,stroke:#0b4884,color:#fff;
     classDef es fill:#6d28d9,stroke:#4c1d95,color:#fff;
+    classDef cqrs fill:#0369a1,stroke:#0c4a6e,color:#fff;
     classDef saga fill:#0f766e,stroke:#115e59,color:#fff;
     classDef db fill:#1e3a8a,stroke:#172554,color:#fff,shape:cylinder;
+    classDef mongo fill:#15803d,stroke:#14532d,color:#fff,shape:cylinder;
+    classDef rmq fill:#c2410c,stroke:#9a3412,color:#fff;
 
     extKC["Keycloak Realm 'aisafe'<br/>(RS256 JWKS & Token Endpoint)"]:::sec
-    sharedDb[("Shared Aircraft PostgreSQL<br/>(Shared Across Replicas - ADR-9)")]:::db
+    sharedDb[("Write DB: aircraft-db<br/>PostgreSQL 16 (Event Store, Outbox, Records)")]:::db
+    readDb[("Read DB: aircraft-read-db<br/>MongoDB 7 (4 Denormalized Collections)")]:::mongo
+    rmq["RabbitMQ AMQPS :5671<br/>(saga.sfo.t3.commands / aisafe.events)"]:::rmq
 
     subgraph SecurityLayer["WP4 Zero-Trust Filter Chain"]
         mtls["MtlsEnforcementFilter<br/>(Requires Private CA Cert on /internal/**)"]:::sec
@@ -435,26 +440,32 @@ flowchart TB
         tokProv["ServiceTokenProvider<br/>(OAuth2 Client Credentials Grant)"]:::sec
     end
 
-    subgraph V3_ES["WP1 c - Event Sourcing & CQRS v3"]
-        cV3["AircraftV3Controller<br/>(/api/v3/aircraft/**, state?at=, events, rebuild)"]:::ctrl
+    subgraph V3_ES["WP1 c - Event Sourcing & Polyglot CQRS"]
+        cV3["AircraftV3Controller<br/>(/api/v3/aircraft/**, read-model/status, state?at=, events, rebuild)"]:::ctrl
+        qSvc["AircraftQueryService & MaintenanceQueryService<br/>(MongoDB Read + 2s PostgreSQL Failover, X-Read-Side)"]:::cqrs
+        mongoModel["MongoAircraftReadModel & ReadModelSync<br/>(AFTER_COMMIT + aircraft.# Sync + Version Guard)"]:::cqrs
         esStore["AircraftEventStore<br/>(Append-only stream, OCC, N=6 Snapshots)"]:::es
         upcaster["AircraftEventUpcaster<br/>(In-memory schemaVersion upgrade)"]:::es
-        projSvc["AircraftProjectionService<br/>(Builds & rebuilds AircraftReadView)"]:::es
         principal["EventPrincipalResolver<br/>(Extracts JWT causedBy principal)"]:::es
     end
 
     subgraph SagaT3["WP1 a - SFO Step T3 Engine (38-min Turnaround)"]
-        resSvc["AircraftReservationService<br/>(PENDING Semantic Lock + 38m Turnaround)"]:::saga
+        t3Listener["SfoSagaT3Listener<br/>(Competing Consumer + W3C traceparent + DLQ)"]:::saga
+        resSvc["AircraftReservationService<br/>(Semantic Lock + Event Store OCC + 38m Turnaround)"]:::saga
     end
 
+    cV3 --> qSvc
     cV3 --> esStore
-    cV3 --> projSvc
+    qSvc --> mongoModel
+    qSvc -.->|"Failover (STALE)"| sharedDb
+    mongoModel --> readDb
     esStore --> upcaster
     esStore --> principal
-    resSvc --> esStore
     esStore --> sharedDb
-    projSvc --> sharedDb
-    resSvc --> sharedDb
+    rmq -->|"saga.sfo.t3.command / .compensate"| t3Listener
+    t3Listener --> resSvc
+    t3Listener -->|"saga.sfo.t3.reply (traceparent)"| rmq
+    resSvc --> esStore
     oauth -.->|"JWKS Cache"| extKC
     tokProv -->|"Client Credentials"| extKC
 ```
@@ -474,23 +485,26 @@ flowchart TB
 
     subgraph K8s["k3s Cluster — Namespace: aisafe"]
         subgraph Replicas["Deployment: aircraft-maintenance-service (replicas: 2, UID 1001)"]
-            pod1["Pod aircraft-maintenance-1<br/>Probes: /actuator/health/liveness & readiness<br/>TLS 1.3 + OAuth2 + JSON Logs"]:::app
-            pod2["Pod aircraft-maintenance-2<br/>Probes: /actuator/health/liveness & readiness<br/>TLS 1.3 + OAuth2 + JSON Logs"]:::app
+            pod1["Pod aircraft-maintenance-1<br/>Probes: startup, liveness & readiness<br/>TLS 1.3 + OAuth2 + CQRS + JSON Logs"]:::app
+            pod2["Pod aircraft-maintenance-2<br/>Probes: startup, liveness & readiness<br/>TLS 1.3 + OAuth2 + CQRS + JSON Logs"]:::app
         end
 
-        dbSvc[("StatefulSet: aircraft-db<br/>PostgreSQL 16 (Shared Event Store & Saga Locks)")]:::db
-        cm["ConfigMap & Secret<br/>(PKI aircraft.p12 / truststore.p12 + Env Vars)"]:::sec
-        kc["Keycloak (Realm: aisafe)"]:::sec
-        rmq["RabbitMQ (AMQPS TLS 1.3 :5671)"]:::rmq
-        obs["Prometheus + Grafana + Jaeger OTLP (:4318) + Loki"]:::obs
+        dbSvc[("StatefulSet: aircraft-db<br/>PostgreSQL 16 (Write DB & Event Store)")]:::db
+        readDbSvc[("StatefulSet: aircraft-read-db<br/>MongoDB 7 (CQRS Read DB, 0.25GB Cache)")]:::db
+        cm["ConfigMap & Secrets<br/>(PKI aircraft.p12 / truststore.p12 + Env Vars)"]:::sec
+        kc["Keycloak 26 (Realm: aisafe)"]:::sec
+        rmq["RabbitMQ (AMQPS TLS 1.3 :5671, tcp=none)"]:::rmq
+        obs["Prometheus + Grafana + Jaeger v2 OTLP (:4318) + Loki"]:::obs
     end
 
-    pod1 -->|"JDBC Shared Event Store"| dbSvc
-    pod2 -->|"JDBC Shared Event Store"| dbSvc
-    pod1 <-->|"mTLS /internal/**"| pod2
+    pod1 -->|"JDBC Write / Event Store"| dbSvc
+    pod2 -->|"JDBC Write / Event Store"| dbSvc
+    pod1 -->|"MongoDB Read Projections"| readDbSvc
+    pod2 -->|"MongoDB Read Projections"| readDbSvc
+    pod1 <-->|"mTLS 1.3 /internal/**"| pod2
     Replicas -.->|"Secret & ConfigMap Mount"| cm
     Replicas -.->|"JWKS / Client Credentials"| kc
-    Replicas -.->|"AMQPS 5671"| rmq
+    Replicas -.->|"AMQPS 5671 + W3C traceparent"| rmq
     Replicas -.->|"Metrics & OTLP Traces"| obs
 ```
 
@@ -525,22 +539,27 @@ sequenceDiagram
 ### Scenario 5: SFO Step T3 Aircraft Reservation ($38\text{ min}$ Turnaround & Countermeasures)
 
 ```mermaid
-%% Sequence Diagram: Concurrent T3 Aircraft Reservation with Semantic & Pessimistic Locking
+%% Sequence Diagram: Concurrent T3 Aircraft Reservation via AMQP with Semantic Lock & Event Store OCC
 sequenceDiagram
     autonumber
-    participant SAGA as SFO T3 Caller / Handler
+    participant RMQ as RabbitMQ AMQPS (:5671)
+    participant LIS as SfoSagaT3Listener (Competing Consumer)
     participant RES as AircraftReservationService
-    participant DB as Shared Aircraft DB
-    participant ES as AircraftEventStore
+    participant ES as AircraftEventStore (PostgreSQL)
 
-    SAGA->>RES: reserveForSaga(sagaId, "CS-TPA", departure, arrival, "saga-orchestrator")
-    RES->>DB: SELECT aircraft FOR UPDATE (Pessimistic Lock)
-    RES->>DB: Verify status == AVAILABLE & no maintenance/reservation overlap within +/- 38 min
-    alt Aircraft available & turnaround >= 38 min
-        RES->>DB: INSERT AircraftReservation (status=PENDING, sagaId)
-        RES->>ES: appendEvent("CS-TPA", expectedVersion, AircraftReserved, principal)
-        RES-->>SAGA: Reservation RESERVED (Semantic Lock PENDING active)
-    else Overlap < 38 min or UNDER_MAINTENANCE
-        RES-->>SAGA: Rejected -> Triggers SFO Compensation
+    RMQ->>LIS: Deliver saga.sfo.t3.command (ReserveAircraft, eventId, sagaId, traceparent)
+    LIS->>RES: reserveAircraft(sagaId, eventId, "CS-TPA", flightNumber, departure, arrival)
+    RES->>ES: Check processed_events(eventId) — if duplicate, return stored reply
+    loop Optimistic Concurrency Retry (up to 5 fresh transactions)
+        RES->>ES: loadState("CS-TPA") -> verify AVAILABLE & no maintenance/reservation overlap within +/- 38 min
+        alt Aircraft available & turnaround >= 38 min
+            RES->>ES: appendEvent("CS-TPA", expectedVersion, AircraftReserved) [UNIQUE(stream_id, version)]
+            RES->>ES: Persist ProcessedEvent(eventId, RESERVED)
+            RES-->>LIS: Decision RESERVED (Semantic Lock active)
+        else Overlap < 38 min, UNDER_MAINTENANCE, or OCC conflict after re-read
+            RES->>ES: Persist ProcessedEvent(eventId, REJECTED)
+            RES-->>LIS: Decision REJECTED -> Orchestrator compensates T2/T1
+        end
     end
+    LIS->>RMQ: Publish saga.sfo.t3.reply (RESERVED | REJECTED, correlationId=sagaId, traceparent)
 ```

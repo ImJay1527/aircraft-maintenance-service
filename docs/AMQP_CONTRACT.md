@@ -42,10 +42,10 @@ To prevent message loss caused by competing consumers across replicated instance
 
 | Parameter | Default Value | Environment Variable Override |
 | :--- | :--- | :--- |
-| **Host** | `localhost` (or `rabbitmq` in Docker) | `SPRING_RABBITMQ_HOST` |
-| **Port** | `5672` | `SPRING_RABBITMQ_PORT` |
-| **Username** | `guest` | `SPRING_RABBITMQ_USERNAME` |
-| **Password** | `guest` | `SPRING_RABBITMQ_PASSWORD` |
+| **Host** | `localhost` (or `rabbitmq` in Docker / k3s) | `RABBITMQ_HOST` |
+| **Port** | `5672` (dev) / **`5671` (AMQPS TLS 1.3 in `tls` profile / k3s)** | `RABBITMQ_PORT` |
+| **Username** | `guest` | `RABBITMQ_USER` |
+| **Password** | `guest` | `RABBITMQ_PASSWORD` |
 | **Virtual Host** | `/` | `SPRING_RABBITMQ_VIRTUAL_HOST` |
 | **Exchange Name** | `aisafe.events` | `aisafe.rabbitmq.exchange` |
 | **Dead Letter Exchange** | `aisafe.dlx` | `aisafe.rabbitmq.dlx` |
@@ -154,7 +154,7 @@ All events include standard metadata (`eventId`, `eventType`, `occurredAt`) and 
 
 ## 3. Events Consumed by `aircraft-maintenance-service`
 
-Each replica binds its dedicated queue `aircraft.events.${aircraft.instance-name:instance1}` with routing pattern `flight.#` to consume flight lifecycle events.
+Each replica binds its dedicated queue `aircraft.events.${aircraft.instance-name:instance1}` with routing patterns `flight.#` (from `flight-operations-service`) and `aircraft.#` (from peer replicas, to keep each replica's MongoDB CQRS read model synchronized).
 
 ### 3.1 `FlightCompletedEvent`
 * **Expected Routing Key**: `flight.completed`
@@ -229,3 +229,12 @@ Verified by `SfoSagaT3PactProviderTest` against `flight-operations-service`:
 }
 ```
 * `result` $\in$ `RESERVED | REJECTED | RELEASED` (`correlationId = sagaId`).
+
+---
+
+## 6. Distributed Tracing Context Propagation (W3C `traceparent`)
+
+To keep distributed Jaeger traces unbroken across HTTP, RabbitMQ, and the Transactional Outbox (Assignment 3, WP2):
+* When profile `observability` is active, both `RabbitTemplate` (via `RabbitTemplateConfigurer`) and `SimpleRabbitListenerContainerFactory` run with `observation-enabled=true`, automatically injecting and extracting W3C `traceparent` / `tracestate` headers on AMQP messages.
+* **Transactional Outbox (`OutboxEvent` / `OutboxService` / `OutboxDispatcher`):** captures the active W3C `traceparent`/`tracestate` when enqueuing inside the business transaction and restores the parent OpenTelemetry `Context` (`W3CTraceContextPropagator`) before publishing on the background `outbox-dispatcher` thread.
+* **SFO Saga T3 (`SfoSagaT3Listener`):** preserves `traceparent` and `tracestate` from incoming T3 commands onto outgoing `saga.sfo.t3.reply` messages.
