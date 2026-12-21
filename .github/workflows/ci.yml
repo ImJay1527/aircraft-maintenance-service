@@ -25,6 +25,7 @@ jobs:
 
       - name: Validate Kubernetes and Backstage YAML manifests
         run: |
+          python3 -c "import yaml" 2>/dev/null || pip install -q pyyaml
           python3 -c "
           import glob, yaml
           for f in sorted(glob.glob('k8s/*.yaml') + ['catalog-info.yaml']):
@@ -47,7 +48,7 @@ jobs:
           test "$IMAGE_USER" = "1001:1001"
 
       - name: Scan container image for vulnerabilities (Trivy)
-        uses: aquasecurity/trivy-action@0.28.0
+        uses: aquasecurity/trivy-action@v0.36.0
         with:
           image-ref: 'aircraft-maintenance-service:ci'
           format: 'table'
