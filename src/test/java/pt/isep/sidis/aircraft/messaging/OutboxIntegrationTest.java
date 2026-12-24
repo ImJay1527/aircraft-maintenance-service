@@ -34,8 +34,10 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 @SpringBootTest(properties = {
+        "aircraft.db.name=outbox_integration_test",
+        "aircraft.bootstrap.enabled=false",
         "spring.rabbitmq.port=59999",
-        "aisafe.outbox.interval-ms=60000",
+        "aisafe.outbox.interval-ms=600000",
         "spring.rabbitmq.template.observation-enabled=true"
 })
 public class OutboxIntegrationTest {
