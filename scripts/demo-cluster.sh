@@ -35,10 +35,29 @@ fi
 INST1="$SCHEME://localhost:8081"
 INST2="$SCHEME://localhost:8091"
 
-# Long-lived pre-generated tokens matching application JWT secret
-SERVICE_TOKEN="eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJmbGlnaHQtb3BlcmF0aW9ucy1zZXJ2aWNlIiwicm9sZSI6IlNFUlZJQ0UiLCJpYXQiOjE3OTE5NzE3MDksImV4cCI6MjEwNzMzMTcwOX0.nmoac7CrOG6J5m_J5quGzgu2ZkZnMiMkivRXU_F5ypo"
-USER_TOKEN="eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJtZWNoYW5pYzEiLCJyb2xlIjoiQUlSQ1JBRlRfTUVDSEFOSUMiLCJpYXQiOjE3OTE5NzE3MDksImV4cCI6MjEwNzMzMTcwOX0.tcxw6LEgZgZOraABZcjstYat2gqHqPHP_zywzC6LW1k"
-ADMIN_TOKEN="eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJhZG1pbiIsInJvbGUiOiJBRE1JTixCQUNLT0ZGSUNFX09QRVJBVE9SLEFUQ0MsTUFJTlRFTkFOQ0VfVEVDSE5JQ0lBTixNQUlOVEVOQU5DRV9TVVBFUlZJU09SIiwiaWF0IjoxNzkxOTcxNzA5LCJleHAiOjIxMDczMzE3MDl9.N1oW5B4AOhCunjI4Rydm4MRIxS8br7dB8yARHWX9BBI"
+# Tokens must be supplied via environment (e.g., from Keycloak) OR minted dynamically from JWT_SECRET (never committed to Git)
+mint_hs256() {
+  python3 - "$1" "$2" "$JWT_SECRET" <<'PY'
+import base64, hashlib, hmac, json, sys, time
+sub, role, secret = sys.argv[1], sys.argv[2], sys.argv[3]
+b64 = lambda b: base64.urlsafe_b64encode(b).rstrip(b'=').decode()
+hdr = b64(json.dumps({"alg": "HS256", "typ": "JWT"}, separators=(",", ":")).encode())
+now = int(time.time())
+pay = b64(json.dumps({"sub": sub, "role": role, "iat": now, "exp": now + 3600}, separators=(",", ":")).encode())
+sig = b64(hmac.new(secret.encode(), f"{hdr}.{pay}".encode(), hashlib.sha256).digest())
+print(f"{hdr}.{pay}.{sig}")
+PY
+}
+
+if [[ -z "${SERVICE_TOKEN:-}" || -z "${USER_TOKEN:-}" || -z "${ADMIN_TOKEN:-}" ]]; then
+  if [[ -z "${JWT_SECRET:-}" ]]; then
+    echo -e "${RED}[ERROR] Provide SERVICE_TOKEN, USER_TOKEN and ADMIN_TOKEN (from Keycloak) or export JWT_SECRET.${RESET}" >&2
+    exit 1
+  fi
+  SERVICE_TOKEN="${SERVICE_TOKEN:-$(mint_hs256 flight-operations-service SERVICE)}"
+  USER_TOKEN="${USER_TOKEN:-$(mint_hs256 mechanic1 AIRCRAFT_MECHANIC)}"
+  ADMIN_TOKEN="${ADMIN_TOKEN:-$(mint_hs256 admin ADMIN,MAINTENANCE_TECHNICIAN,MAINTENANCE_SUPERVISOR,ATCC)}"
+fi
 
 echo -e "${BOLD}${BLUE}"
 echo "================================================================================"

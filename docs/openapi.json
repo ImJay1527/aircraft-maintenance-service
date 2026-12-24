@@ -1,0 +1,2149 @@
+{
+  "openapi" : "3.0.1",
+  "info" : {
+    "title" : "AISafe Aircraft & Maintenance Service API",
+    "description" : "Distributed aircraft fleet, event-sourced state/audit queries (v3), maintenance management, and internal service endpoints for AISafe (Group 8).",
+    "version" : "3.0.0"
+  },
+  "servers" : [ {
+    "url" : "http://localhost",
+    "description" : "Generated server url"
+  } ],
+  "security" : [ {
+    "bearerAuth" : [ ]
+  } ],
+  "tags" : [ {
+    "name" : "Maintenance Records",
+    "description" : "Endpoints for maintenance record management"
+  }, {
+    "name" : "Aircraft Event Sourcing (v3)",
+    "description" : "Temporal queries, event audit log, and CQRS projection endpoints"
+  }, {
+    "name" : "Maintenance Templates",
+    "description" : "Endpoints for maintenance template management"
+  } ],
+  "paths" : {
+    "/api/v3/aircraft/projections/rebuild" : {
+      "post" : {
+        "tags" : [ "Aircraft Event Sourcing (v3)" ],
+        "summary" : "Rebuild all CQRS aircraft and maintenance read projections from scratch by replaying all events",
+        "operationId" : "rebuildProjections",
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "type" : "object",
+                  "additionalProperties" : {
+                    "type" : "object"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/maintenance-templates" : {
+      "get" : {
+        "tags" : [ "Maintenance Templates" ],
+        "summary" : "List all maintenance templates",
+        "operationId" : "getTemplates",
+        "parameters" : [ {
+          "name" : "templateType",
+          "in" : "query",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "name" : "modelId",
+          "in" : "query",
+          "required" : false,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        } ],
+        "responses" : {
+          "403" : {
+            "description" : "Access denied",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "type" : "array",
+                  "items" : {
+                    "$ref" : "#/components/schemas/MaintenanceTemplateResponseDTO"
+                  }
+                }
+              }
+            }
+          },
+          "400" : {
+            "description" : "Invalid templateType value",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "type" : "array",
+                  "items" : {
+                    "$ref" : "#/components/schemas/MaintenanceTemplateResponseDTO"
+                  }
+                }
+              }
+            }
+          },
+          "200" : {
+            "description" : "List returned",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "type" : "array",
+                  "items" : {
+                    "$ref" : "#/components/schemas/MaintenanceTemplateResponseDTO"
+                  }
+                }
+              }
+            }
+          },
+          "404" : {
+            "description" : "Model not found",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "type" : "array",
+                  "items" : {
+                    "$ref" : "#/components/schemas/MaintenanceTemplateResponseDTO"
+                  }
+                }
+              }
+            }
+          },
+          "401" : {
+            "description" : "Authentication required",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "type" : "array",
+                  "items" : {
+                    "$ref" : "#/components/schemas/MaintenanceTemplateResponseDTO"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "post" : {
+        "tags" : [ "Maintenance Templates" ],
+        "summary" : "Create a maintenance template (US115A)",
+        "description" : "Creates a reusable maintenance template with a checklist and applicable aircraft models. Requires MAINTENANCE_TECHNICIAN role.",
+        "operationId" : "createTemplate",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/CreateMaintenanceTemplateDTO"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "403" : {
+            "description" : "Access denied",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/MaintenanceTemplateResponseDTO"
+                }
+              }
+            }
+          },
+          "409" : {
+            "description" : "A template with the same name already exists",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/MaintenanceTemplateResponseDTO"
+                }
+              }
+            }
+          },
+          "400" : {
+            "description" : "Invalid request body",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/MaintenanceTemplateResponseDTO"
+                }
+              }
+            }
+          },
+          "201" : {
+            "description" : "Template created successfully",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/MaintenanceTemplateResponseDTO"
+                }
+              }
+            }
+          },
+          "401" : {
+            "description" : "Authentication required",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/MaintenanceTemplateResponseDTO"
+                }
+              }
+            }
+          },
+          "404" : {
+            "description" : "One or more aircraft model IDs not found",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/MaintenanceTemplateResponseDTO"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/maintenance-records" : {
+      "post" : {
+        "tags" : [ "Maintenance Records" ],
+        "summary" : "Create a maintenance record for an aircraft (US115B)",
+        "operationId" : "createRecord",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/CreateMaintenanceRecordDTO"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "201" : {
+            "description" : "Record created",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/MaintenanceRecordResponseDTO"
+                }
+              }
+            }
+          },
+          "403" : {
+            "description" : "Access denied",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/MaintenanceRecordResponseDTO"
+                }
+              }
+            }
+          },
+          "400" : {
+            "description" : "Invalid request body",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/MaintenanceRecordResponseDTO"
+                }
+              }
+            }
+          },
+          "404" : {
+            "description" : "Aircraft or template not found",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/MaintenanceRecordResponseDTO"
+                }
+              }
+            }
+          },
+          "401" : {
+            "description" : "Authentication required",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/MaintenanceRecordResponseDTO"
+                }
+              }
+            }
+          },
+          "409" : {
+            "description" : "Aircraft is already UNDER_MAINTENANCE",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/MaintenanceRecordResponseDTO"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/aircrafts" : {
+      "post" : {
+        "tags" : [ "aircraft-controller" ],
+        "operationId" : "createAircraft",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/Aircraft"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Aircraft"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/maintenance-templates/{id}" : {
+      "get" : {
+        "tags" : [ "Maintenance Templates" ],
+        "summary" : "View a maintenance template by id",
+        "operationId" : "getTemplateById",
+        "parameters" : [ {
+          "name" : "id",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        } ],
+        "responses" : {
+          "403" : {
+            "description" : "Access denied",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/MaintenanceTemplateResponseDTO"
+                }
+              }
+            }
+          },
+          "200" : {
+            "description" : "Template found and returned",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/MaintenanceTemplateResponseDTO"
+                }
+              }
+            }
+          },
+          "404" : {
+            "description" : "No template found with the given id",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/MaintenanceTemplateResponseDTO"
+                }
+              }
+            }
+          },
+          "401" : {
+            "description" : "Authentication required",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/MaintenanceTemplateResponseDTO"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch" : {
+        "tags" : [ "Maintenance Templates" ],
+        "summary" : "Update a maintenance template (partial update)",
+        "operationId" : "updateTemplate",
+        "parameters" : [ {
+          "name" : "id",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/UpdateMaintenanceTemplateDTO"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "403" : {
+            "description" : "Access denied",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/MaintenanceTemplateResponseDTO"
+                }
+              }
+            }
+          },
+          "400" : {
+            "description" : "Invalid request body",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/MaintenanceTemplateResponseDTO"
+                }
+              }
+            }
+          },
+          "409" : {
+            "description" : "Optimistic locking conflict or name duplicate",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/MaintenanceTemplateResponseDTO"
+                }
+              }
+            }
+          },
+          "401" : {
+            "description" : "Authentication required",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/MaintenanceTemplateResponseDTO"
+                }
+              }
+            }
+          },
+          "404" : {
+            "description" : "Template or model not found",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/MaintenanceTemplateResponseDTO"
+                }
+              }
+            }
+          },
+          "200" : {
+            "description" : "Template updated and returned",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/MaintenanceTemplateResponseDTO"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/maintenance-records/{id}/start" : {
+      "patch" : {
+        "tags" : [ "Maintenance Records" ],
+        "summary" : "Start work on a planned maintenance record (PLANNED -> IN_PROGRESS)",
+        "operationId" : "startRecord",
+        "parameters" : [ {
+          "name" : "id",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/VersionedActionDTO"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "403" : {
+            "description" : "Access denied",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/MaintenanceRecordResponseDTO"
+                }
+              }
+            }
+          },
+          "200" : {
+            "description" : "Record transitioned to IN_PROGRESS",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/MaintenanceRecordResponseDTO"
+                }
+              }
+            }
+          },
+          "404" : {
+            "description" : "Record not found",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/MaintenanceRecordResponseDTO"
+                }
+              }
+            }
+          },
+          "401" : {
+            "description" : "Authentication required",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/MaintenanceRecordResponseDTO"
+                }
+              }
+            }
+          },
+          "400" : {
+            "description" : "Missing version field",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/MaintenanceRecordResponseDTO"
+                }
+              }
+            }
+          },
+          "409" : {
+            "description" : "Record not in PLANNED status or version conflict",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/MaintenanceRecordResponseDTO"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/maintenance-records/{id}/complete" : {
+      "patch" : {
+        "tags" : [ "Maintenance Records" ],
+        "summary" : "Mark a maintenance record as completed (US119 — IN_PROGRESS -> COMPLETED)",
+        "operationId" : "completeRecord",
+        "parameters" : [ {
+          "name" : "id",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/CompleteMaintenanceRecordDTO"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "403" : {
+            "description" : "Access denied",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/MaintenanceRecordResponseDTO"
+                }
+              }
+            }
+          },
+          "404" : {
+            "description" : "Record not found",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/MaintenanceRecordResponseDTO"
+                }
+              }
+            }
+          },
+          "400" : {
+            "description" : "Missing or invalid fields",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/MaintenanceRecordResponseDTO"
+                }
+              }
+            }
+          },
+          "401" : {
+            "description" : "Authentication required",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/MaintenanceRecordResponseDTO"
+                }
+              }
+            }
+          },
+          "409" : {
+            "description" : "Record not in IN_PROGRESS status or version conflict",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/MaintenanceRecordResponseDTO"
+                }
+              }
+            }
+          },
+          "200" : {
+            "description" : "Record marked COMPLETED",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/MaintenanceRecordResponseDTO"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/maintenance-records/{id}/cancel" : {
+      "patch" : {
+        "tags" : [ "Maintenance Records" ],
+        "summary" : "Cancel a planned or in-progress maintenance record",
+        "operationId" : "cancelRecord",
+        "parameters" : [ {
+          "name" : "id",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/CancelMaintenanceRecordDTO"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "403" : {
+            "description" : "Access denied",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/MaintenanceRecordResponseDTO"
+                }
+              }
+            }
+          },
+          "400" : {
+            "description" : "Missing reason or version",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/MaintenanceRecordResponseDTO"
+                }
+              }
+            }
+          },
+          "200" : {
+            "description" : "Record canceled",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/MaintenanceRecordResponseDTO"
+                }
+              }
+            }
+          },
+          "404" : {
+            "description" : "Record not found",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/MaintenanceRecordResponseDTO"
+                }
+              }
+            }
+          },
+          "409" : {
+            "description" : "Record already completed or canceled or version conflict",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/MaintenanceRecordResponseDTO"
+                }
+              }
+            }
+          },
+          "401" : {
+            "description" : "Authentication required",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/MaintenanceRecordResponseDTO"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/aircrafts/{registrationNumber}/status" : {
+      "patch" : {
+        "tags" : [ "aircraft-controller" ],
+        "operationId" : "updateStatus",
+        "parameters" : [ {
+          "name" : "registrationNumber",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "name" : "status",
+          "in" : "query",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Aircraft"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/internal/aircraft/{registration}" : {
+      "get" : {
+        "tags" : [ "Internal (service-to-service & peer replication)" ],
+        "operationId" : "getAircraft",
+        "parameters" : [ {
+          "name" : "registration",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "name" : "X-Forwarded-From",
+          "in" : "header",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "name" : "X-Request-Id",
+          "in" : "header",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/AircraftInfo"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v3/aircraft" : {
+      "get" : {
+        "tags" : [ "Aircraft Event Sourcing (v3)" ],
+        "summary" : "List all aircraft from the CQRS read model (MongoDB with PostgreSQL fallback)",
+        "operationId" : "listAircraft",
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "type" : "array",
+                  "items" : {
+                    "$ref" : "#/components/schemas/AircraftReadView"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v3/aircraft/{id}" : {
+      "get" : {
+        "tags" : [ "Aircraft Event Sourcing (v3)" ],
+        "summary" : "Get current aircraft view from the CQRS read model (MongoDB with PostgreSQL fallback)",
+        "operationId" : "getAircraft_1",
+        "parameters" : [ {
+          "name" : "id",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/AircraftReadView"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v3/aircraft/{id}/state" : {
+      "get" : {
+        "tags" : [ "Aircraft Event Sourcing (v3)" ],
+        "summary" : "Temporal query: reconstruct aircraft state at a given ISO-8601 instant",
+        "operationId" : "getStateAt",
+        "parameters" : [ {
+          "name" : "id",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "name" : "at",
+          "in" : "query",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/AircraftStateResponseDTO"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v3/aircraft/{id}/events" : {
+      "get" : {
+        "tags" : [ "Aircraft Event Sourcing (v3)" ],
+        "summary" : "Audit trail: return the immutable event stream for an aircraft",
+        "operationId" : "getEventHistory",
+        "parameters" : [ {
+          "name" : "id",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "type" : "array",
+                  "items" : {
+                    "$ref" : "#/components/schemas/StoredAircraftEventDTO"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v3/aircraft/read-model/status" : {
+      "get" : {
+        "tags" : [ "Aircraft Event Sourcing (v3)" ],
+        "summary" : "Inspect the operational state of the CQRS Read Model",
+        "operationId" : "readModelStatus",
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "type" : "object",
+                  "additionalProperties" : {
+                    "type" : "object"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/maintenance-records/{id}" : {
+      "get" : {
+        "tags" : [ "Maintenance Records" ],
+        "summary" : "View a maintenance record by id",
+        "operationId" : "getRecordById",
+        "parameters" : [ {
+          "name" : "id",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        } ],
+        "responses" : {
+          "403" : {
+            "description" : "Access denied",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/MaintenanceRecordResponseDTO"
+                }
+              }
+            }
+          },
+          "401" : {
+            "description" : "Authentication required",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/MaintenanceRecordResponseDTO"
+                }
+              }
+            }
+          },
+          "200" : {
+            "description" : "Record found and returned",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/MaintenanceRecordResponseDTO"
+                }
+              }
+            }
+          },
+          "404" : {
+            "description" : "No record found with the given id",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/MaintenanceRecordResponseDTO"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/maintenance-records/search" : {
+      "get" : {
+        "tags" : [ "Maintenance Records" ],
+        "summary" : "Search maintenance records (US218)",
+        "operationId" : "searchRecords",
+        "parameters" : [ {
+          "name" : "registrationNumber",
+          "in" : "query",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "name" : "component",
+          "in" : "query",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "name" : "from",
+          "in" : "query",
+          "required" : false,
+          "schema" : {
+            "type" : "string",
+            "format" : "date"
+          }
+        }, {
+          "name" : "to",
+          "in" : "query",
+          "required" : false,
+          "schema" : {
+            "type" : "string",
+            "format" : "date"
+          }
+        } ],
+        "responses" : {
+          "403" : {
+            "description" : "Access denied",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "type" : "array",
+                  "items" : {
+                    "$ref" : "#/components/schemas/MaintenanceRecordResponseDTO"
+                  }
+                }
+              }
+            }
+          },
+          "200" : {
+            "description" : "Matching records returned",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "type" : "array",
+                  "items" : {
+                    "$ref" : "#/components/schemas/MaintenanceRecordResponseDTO"
+                  }
+                }
+              }
+            }
+          },
+          "401" : {
+            "description" : "Authentication required",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "type" : "array",
+                  "items" : {
+                    "$ref" : "#/components/schemas/MaintenanceRecordResponseDTO"
+                  }
+                }
+              }
+            }
+          },
+          "400" : {
+            "description" : "Invalid component value or date range",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "type" : "array",
+                  "items" : {
+                    "$ref" : "#/components/schemas/MaintenanceRecordResponseDTO"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/maintenance-records/reports/total-hours" : {
+      "get" : {
+        "tags" : [ "Maintenance Records" ],
+        "summary" : "View total maintenance hours for aircraft in the fleet (US117)",
+        "operationId" : "getTotalMaintenanceHours",
+        "responses" : {
+          "403" : {
+            "description" : "Access denied",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "type" : "array",
+                  "items" : {
+                    "$ref" : "#/components/schemas/MaintenanceHoursSummaryDTO"
+                  }
+                }
+              }
+            }
+          },
+          "200" : {
+            "description" : "Summary list returned",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "type" : "array",
+                  "items" : {
+                    "$ref" : "#/components/schemas/MaintenanceHoursSummaryDTO"
+                  }
+                }
+              }
+            }
+          },
+          "401" : {
+            "description" : "Authentication required",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "type" : "array",
+                  "items" : {
+                    "$ref" : "#/components/schemas/MaintenanceHoursSummaryDTO"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/maintenance-records/reports/cost-per-model" : {
+      "get" : {
+        "tags" : [ "Maintenance Records" ],
+        "summary" : "Generate maintenance cost report per aircraft model (US220)",
+        "operationId" : "getCostReportPerAircraftModel",
+        "responses" : {
+          "403" : {
+            "description" : "Access denied",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "type" : "array",
+                  "items" : {
+                    "$ref" : "#/components/schemas/MaintenanceCostSummaryDTO"
+                  }
+                }
+              }
+            }
+          },
+          "401" : {
+            "description" : "Authentication required",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "type" : "array",
+                  "items" : {
+                    "$ref" : "#/components/schemas/MaintenanceCostSummaryDTO"
+                  }
+                }
+              }
+            }
+          },
+          "200" : {
+            "description" : "Cost summary list returned",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "type" : "array",
+                  "items" : {
+                    "$ref" : "#/components/schemas/MaintenanceCostSummaryDTO"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/maintenance-records/reports/cost-per-aircraft" : {
+      "get" : {
+        "tags" : [ "Maintenance Records" ],
+        "summary" : "Generate maintenance cost report per aircraft (US220)",
+        "operationId" : "getCostReportPerAircraft",
+        "responses" : {
+          "403" : {
+            "description" : "Access denied",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "type" : "array",
+                  "items" : {
+                    "$ref" : "#/components/schemas/MaintenanceCostSummaryDTO"
+                  }
+                }
+              }
+            }
+          },
+          "401" : {
+            "description" : "Authentication required",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "type" : "array",
+                  "items" : {
+                    "$ref" : "#/components/schemas/MaintenanceCostSummaryDTO"
+                  }
+                }
+              }
+            }
+          },
+          "200" : {
+            "description" : "Cost summary list returned",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "type" : "array",
+                  "items" : {
+                    "$ref" : "#/components/schemas/MaintenanceCostSummaryDTO"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/maintenance-records/reports/avg-turnaround" : {
+      "get" : {
+        "tags" : [ "Maintenance Records" ],
+        "summary" : "View average maintenance turnaround time per aircraft type (US221)",
+        "operationId" : "getAverageTurnaround",
+        "responses" : {
+          "403" : {
+            "description" : "Access denied",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "type" : "array",
+                  "items" : {
+                    "$ref" : "#/components/schemas/MaintenanceTurnaroundSummaryDTO"
+                  }
+                }
+              }
+            }
+          },
+          "401" : {
+            "description" : "Authentication required",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "type" : "array",
+                  "items" : {
+                    "$ref" : "#/components/schemas/MaintenanceTurnaroundSummaryDTO"
+                  }
+                }
+              }
+            }
+          },
+          "200" : {
+            "description" : "Turnaround summary list returned",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "type" : "array",
+                  "items" : {
+                    "$ref" : "#/components/schemas/MaintenanceTurnaroundSummaryDTO"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/maintenance-records/ongoing" : {
+      "get" : {
+        "tags" : [ "Maintenance Records" ],
+        "summary" : "View all ongoing maintenance activities across the fleet (US219)",
+        "operationId" : "getOngoingActivities",
+        "responses" : {
+          "200" : {
+            "description" : "Ongoing records returned",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "type" : "array",
+                  "items" : {
+                    "$ref" : "#/components/schemas/MaintenanceRecordResponseDTO"
+                  }
+                }
+              }
+            }
+          },
+          "403" : {
+            "description" : "Access denied",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "type" : "array",
+                  "items" : {
+                    "$ref" : "#/components/schemas/MaintenanceRecordResponseDTO"
+                  }
+                }
+              }
+            }
+          },
+          "401" : {
+            "description" : "Authentication required",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "type" : "array",
+                  "items" : {
+                    "$ref" : "#/components/schemas/MaintenanceRecordResponseDTO"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/maintenance-records/alerts/due-by-flight-hours" : {
+      "get" : {
+        "tags" : [ "Maintenance Records" ],
+        "summary" : "List aircraft due for scheduled maintenance by flight hours (US222)",
+        "operationId" : "getAlertsDueByFlightHours",
+        "responses" : {
+          "403" : {
+            "description" : "Access denied",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "type" : "array",
+                  "items" : {
+                    "$ref" : "#/components/schemas/MaintenanceRecordResponseDTO"
+                  }
+                }
+              }
+            }
+          },
+          "401" : {
+            "description" : "Authentication required",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "type" : "array",
+                  "items" : {
+                    "$ref" : "#/components/schemas/MaintenanceRecordResponseDTO"
+                  }
+                }
+              }
+            }
+          },
+          "200" : {
+            "description" : "Due records returned",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "type" : "array",
+                  "items" : {
+                    "$ref" : "#/components/schemas/MaintenanceRecordResponseDTO"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/maintenance-records/alerts/due-by-date" : {
+      "get" : {
+        "tags" : [ "Maintenance Records" ],
+        "summary" : "List aircraft due for scheduled maintenance by calendar date (US222)",
+        "operationId" : "getAlertsDueByDate",
+        "responses" : {
+          "403" : {
+            "description" : "Access denied",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "type" : "array",
+                  "items" : {
+                    "$ref" : "#/components/schemas/MaintenanceRecordResponseDTO"
+                  }
+                }
+              }
+            }
+          },
+          "401" : {
+            "description" : "Authentication required",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "type" : "array",
+                  "items" : {
+                    "$ref" : "#/components/schemas/MaintenanceRecordResponseDTO"
+                  }
+                }
+              }
+            }
+          },
+          "200" : {
+            "description" : "Due records returned",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "type" : "array",
+                  "items" : {
+                    "$ref" : "#/components/schemas/MaintenanceRecordResponseDTO"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/maintenance-records/aircraft/{registrationNumber}" : {
+      "get" : {
+        "tags" : [ "Maintenance Records" ],
+        "summary" : "View all maintenance records for a specific aircraft (US116)",
+        "operationId" : "getRecordsForAircraft",
+        "parameters" : [ {
+          "name" : "registrationNumber",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "403" : {
+            "description" : "Access denied",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "type" : "array",
+                  "items" : {
+                    "$ref" : "#/components/schemas/MaintenanceRecordResponseDTO"
+                  }
+                }
+              }
+            }
+          },
+          "200" : {
+            "description" : "Records returned",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "type" : "array",
+                  "items" : {
+                    "$ref" : "#/components/schemas/MaintenanceRecordResponseDTO"
+                  }
+                }
+              }
+            }
+          },
+          "401" : {
+            "description" : "Authentication required",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "type" : "array",
+                  "items" : {
+                    "$ref" : "#/components/schemas/MaintenanceRecordResponseDTO"
+                  }
+                }
+              }
+            }
+          },
+          "404" : {
+            "description" : "No aircraft found with the given registration number",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "type" : "array",
+                  "items" : {
+                    "$ref" : "#/components/schemas/MaintenanceRecordResponseDTO"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/aircrafts/{registrationNumber}" : {
+      "get" : {
+        "tags" : [ "aircraft-controller" ],
+        "operationId" : "getAircraft_2",
+        "parameters" : [ {
+          "name" : "registrationNumber",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Aircraft"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components" : {
+    "schemas" : {
+      "CreateMaintenanceTemplateDTO" : {
+        "required" : [ "applicableModelIds", "checklistItems", "defaultDurationHours", "templateName", "templateType" ],
+        "type" : "object",
+        "properties" : {
+          "templateName" : {
+            "type" : "string"
+          },
+          "templateType" : {
+            "type" : "string"
+          },
+          "defaultDurationHours" : {
+            "type" : "number",
+            "format" : "double"
+          },
+          "applicableModelIds" : {
+            "type" : "array",
+            "items" : {
+              "type" : "integer",
+              "format" : "int64"
+            }
+          },
+          "checklistItems" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string"
+            }
+          }
+        }
+      },
+      "ChecklistItemDTO" : {
+        "type" : "object",
+        "properties" : {
+          "description" : {
+            "type" : "string"
+          },
+          "completed" : {
+            "type" : "boolean"
+          }
+        }
+      },
+      "Links" : {
+        "type" : "object",
+        "additionalProperties" : {
+          "$ref" : "#/components/schemas/Link"
+        }
+      },
+      "MaintenanceTemplateResponseDTO" : {
+        "type" : "object",
+        "properties" : {
+          "id" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "templateName" : {
+            "type" : "string"
+          },
+          "templateType" : {
+            "type" : "string"
+          },
+          "defaultDurationHours" : {
+            "type" : "number",
+            "format" : "double"
+          },
+          "applicableModelNames" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string"
+            }
+          },
+          "checklist" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/ChecklistItemDTO"
+            }
+          },
+          "version" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "_links" : {
+            "$ref" : "#/components/schemas/Links"
+          }
+        }
+      },
+      "CreateMaintenanceRecordDTO" : {
+        "required" : [ "component", "description", "registrationNumber", "startDate", "templateId" ],
+        "type" : "object",
+        "properties" : {
+          "registrationNumber" : {
+            "type" : "string"
+          },
+          "templateId" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "description" : {
+            "type" : "string"
+          },
+          "startDate" : {
+            "type" : "string",
+            "format" : "date"
+          },
+          "expectedDurationHours" : {
+            "type" : "number",
+            "format" : "double"
+          },
+          "component" : {
+            "type" : "string"
+          },
+          "estimatedCost" : {
+            "type" : "number",
+            "format" : "double"
+          }
+        }
+      },
+      "MaintenanceRecordResponseDTO" : {
+        "type" : "object",
+        "properties" : {
+          "id" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "registrationNumber" : {
+            "type" : "string"
+          },
+          "modelName" : {
+            "type" : "string"
+          },
+          "templateId" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "templateName" : {
+            "type" : "string"
+          },
+          "description" : {
+            "type" : "string"
+          },
+          "startDate" : {
+            "type" : "string",
+            "format" : "date"
+          },
+          "expectedDurationHours" : {
+            "type" : "number",
+            "format" : "double"
+          },
+          "status" : {
+            "type" : "string"
+          },
+          "component" : {
+            "type" : "string"
+          },
+          "createdAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "completedAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "completionNotes" : {
+            "type" : "string"
+          },
+          "actualDurationHours" : {
+            "type" : "number",
+            "format" : "double"
+          },
+          "estimatedCost" : {
+            "type" : "number",
+            "format" : "double"
+          },
+          "actualCost" : {
+            "type" : "number",
+            "format" : "double"
+          },
+          "nextMaintenanceDueDate" : {
+            "type" : "string",
+            "format" : "date"
+          },
+          "nextMaintenanceDueHours" : {
+            "type" : "number",
+            "format" : "double"
+          },
+          "checklist" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/ChecklistItemDTO"
+            }
+          },
+          "version" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "_links" : {
+            "$ref" : "#/components/schemas/Links"
+          }
+        }
+      },
+      "Aircraft" : {
+        "type" : "object",
+        "properties" : {
+          "registrationNumber" : {
+            "type" : "string"
+          },
+          "model" : {
+            "$ref" : "#/components/schemas/AircraftModel"
+          },
+          "manufacturingDate" : {
+            "type" : "string",
+            "format" : "date"
+          },
+          "status" : {
+            "type" : "string",
+            "enum" : [ "AVAILABLE", "IN_FLIGHT", "UNDER_MAINTENANCE", "INACTIVE", "ACTIVE" ]
+          },
+          "activeConfigurationName" : {
+            "type" : "string"
+          },
+          "activeCapacity" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "totalFlightHours" : {
+            "type" : "number",
+            "format" : "double"
+          },
+          "numberOfAssignments" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "version" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        }
+      },
+      "AircraftModel" : {
+        "type" : "object",
+        "properties" : {
+          "id" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "name" : {
+            "type" : "string"
+          },
+          "manufacturer" : {
+            "type" : "string"
+          },
+          "seatingCapacity" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "fuelCapacity" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "maximumRange" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "cruisingSpeed" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "minRunwayLengthMeters" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "certificationCategory" : {
+            "type" : "string"
+          },
+          "modelName" : {
+            "type" : "string"
+          }
+        }
+      },
+      "UpdateMaintenanceTemplateDTO" : {
+        "required" : [ "version" ],
+        "type" : "object",
+        "properties" : {
+          "templateName" : {
+            "type" : "string"
+          },
+          "templateType" : {
+            "type" : "string"
+          },
+          "defaultDurationHours" : {
+            "type" : "number",
+            "format" : "double"
+          },
+          "applicableModelIds" : {
+            "type" : "array",
+            "items" : {
+              "type" : "integer",
+              "format" : "int64"
+            }
+          },
+          "checklistItems" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string"
+            }
+          },
+          "version" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        }
+      },
+      "VersionedActionDTO" : {
+        "required" : [ "version" ],
+        "type" : "object",
+        "properties" : {
+          "version" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        }
+      },
+      "CompleteMaintenanceRecordDTO" : {
+        "required" : [ "actualDurationHours", "completionNotes", "version" ],
+        "type" : "object",
+        "properties" : {
+          "completionNotes" : {
+            "type" : "string"
+          },
+          "actualDurationHours" : {
+            "type" : "number",
+            "format" : "double"
+          },
+          "actualCost" : {
+            "type" : "number",
+            "format" : "double"
+          },
+          "version" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        }
+      },
+      "CancelMaintenanceRecordDTO" : {
+        "required" : [ "reason", "version" ],
+        "type" : "object",
+        "properties" : {
+          "reason" : {
+            "type" : "string"
+          },
+          "version" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        }
+      },
+      "AircraftInfo" : {
+        "type" : "object",
+        "properties" : {
+          "registrationNumber" : {
+            "type" : "string"
+          },
+          "status" : {
+            "type" : "string"
+          },
+          "modelName" : {
+            "type" : "string"
+          },
+          "maxRange" : {
+            "type" : "number",
+            "format" : "double"
+          },
+          "fuelCapacity" : {
+            "type" : "number",
+            "format" : "double"
+          },
+          "activeCapacity" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "minRunwayLengthMeters" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "certificationCategory" : {
+            "type" : "string"
+          }
+        }
+      },
+      "AircraftReadView" : {
+        "type" : "object",
+        "properties" : {
+          "registrationNumber" : {
+            "type" : "string"
+          },
+          "modelName" : {
+            "type" : "string"
+          },
+          "certificationCategory" : {
+            "type" : "string"
+          },
+          "minRunwayLengthMeters" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "manufacturingDate" : {
+            "type" : "string",
+            "format" : "date"
+          },
+          "status" : {
+            "type" : "string",
+            "enum" : [ "AVAILABLE", "IN_FLIGHT", "UNDER_MAINTENANCE", "INACTIVE", "ACTIVE" ]
+          },
+          "activeConfigurationName" : {
+            "type" : "string"
+          },
+          "activeCapacity" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "totalFlightHours" : {
+            "type" : "number",
+            "format" : "double"
+          },
+          "numberOfAssignments" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "streamVersion" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "lastModifiedAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "lastModifiedBy" : {
+            "type" : "string"
+          }
+        }
+      },
+      "AircraftStateResponseDTO" : {
+        "type" : "object",
+        "properties" : {
+          "registrationNumber" : {
+            "type" : "string"
+          },
+          "modelName" : {
+            "type" : "string"
+          },
+          "manufacturingDate" : {
+            "type" : "string",
+            "format" : "date"
+          },
+          "status" : {
+            "type" : "string"
+          },
+          "activeConfigurationName" : {
+            "type" : "string"
+          },
+          "activeCapacity" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "totalFlightHours" : {
+            "type" : "number",
+            "format" : "double"
+          },
+          "numberOfAssignments" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "version" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "asOf" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "lastModifiedAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "lastModifiedBy" : {
+            "type" : "string"
+          },
+          "activeReservations" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/ReservationWindow"
+            }
+          }
+        }
+      },
+      "ReservationWindow" : {
+        "type" : "object",
+        "properties" : {
+          "reservationId" : {
+            "type" : "string"
+          },
+          "flightNumber" : {
+            "type" : "string"
+          },
+          "departureTime" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "arrivalTime" : {
+            "type" : "string",
+            "format" : "date-time"
+          }
+        }
+      },
+      "StoredAircraftEventDTO" : {
+        "type" : "object",
+        "properties" : {
+          "eventId" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "streamId" : {
+            "type" : "string"
+          },
+          "version" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "eventType" : {
+            "type" : "string"
+          },
+          "schemaVersion" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "causedBy" : {
+            "type" : "string"
+          },
+          "correlationId" : {
+            "type" : "string"
+          },
+          "occurredAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "payload" : {
+            "type" : "string"
+          }
+        }
+      },
+      "MaintenanceHoursSummaryDTO" : {
+        "type" : "object",
+        "properties" : {
+          "registrationNumber" : {
+            "type" : "string"
+          },
+          "totalHours" : {
+            "type" : "number",
+            "format" : "double"
+          }
+        }
+      },
+      "MaintenanceCostSummaryDTO" : {
+        "type" : "object",
+        "properties" : {
+          "key" : {
+            "type" : "string"
+          },
+          "estimatedCost" : {
+            "type" : "number",
+            "format" : "double"
+          },
+          "actualCost" : {
+            "type" : "number",
+            "format" : "double"
+          }
+        }
+      },
+      "MaintenanceTurnaroundSummaryDTO" : {
+        "type" : "object",
+        "properties" : {
+          "modelName" : {
+            "type" : "string"
+          },
+          "avgDurationHours" : {
+            "type" : "number",
+            "format" : "double"
+          }
+        }
+      },
+      "Link" : {
+        "type" : "object",
+        "properties" : {
+          "href" : {
+            "type" : "string"
+          },
+          "hreflang" : {
+            "type" : "string"
+          },
+          "title" : {
+            "type" : "string"
+          },
+          "type" : {
+            "type" : "string"
+          },
+          "deprecation" : {
+            "type" : "string"
+          },
+          "profile" : {
+            "type" : "string"
+          },
+          "name" : {
+            "type" : "string"
+          },
+          "templated" : {
+            "type" : "boolean"
+          }
+        }
+      }
+    },
+    "securitySchemes" : {
+      "bearerAuth" : {
+        "type" : "http",
+        "scheme" : "bearer",
+        "bearerFormat" : "JWT"
+      }
+    }
+  }
+}

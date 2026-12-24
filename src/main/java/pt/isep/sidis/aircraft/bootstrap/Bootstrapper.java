@@ -123,17 +123,19 @@ public class Bootstrapper implements CommandLineRunner {
             // A320neo Under maintenance (transitioned in bootstrapMaintenanceRecords)
             seedAircraft("CS-TPM", a320, LocalDate.of(2020, 5, 12), AircraftStatus.AVAILABLE, 0.0);
 
-            // Sharded / partition-specific data to demonstrate P2P forwarding
+            // In Assignment 1/2 per-instance sharded mode (explicit instance1/2/3), partition CS-TPY/TPX/TPZ
+            // to demonstrate P2P forwarding. In k3s / shared-DB mode (random pod names), always seed all three
+            // deterministically so the full fleet is guaranteed regardless of pod name characters.
             String self = clusterConfig.getSelfName();
-            if (self != null && (self.contains("1") || self.equalsIgnoreCase("default"))) {
+            if ("instance1".equalsIgnoreCase(self)) {
                 seedAircraft("CS-TPY", b737, LocalDate.of(2023, 7, 10), AircraftStatus.AVAILABLE, 1800.0);
-            }
-
-            if (self != null && self.contains("2")) {
+            } else if ("instance2".equalsIgnoreCase(self)) {
                 seedAircraft("CS-TPX", a320, LocalDate.of(2022, 10, 1), AircraftStatus.AVAILABLE, 2500.0);
-            }
-
-            if (self != null && self.contains("3")) {
+            } else if ("instance3".equalsIgnoreCase(self)) {
+                seedAircraft("CS-TPZ", a350, LocalDate.of(2023, 9, 15), AircraftStatus.AVAILABLE, 1200.0);
+            } else {
+                seedAircraft("CS-TPY", b737, LocalDate.of(2023, 7, 10), AircraftStatus.AVAILABLE, 1800.0);
+                seedAircraft("CS-TPX", a320, LocalDate.of(2022, 10, 1), AircraftStatus.AVAILABLE, 2500.0);
                 seedAircraft("CS-TPZ", a350, LocalDate.of(2023, 9, 15), AircraftStatus.AVAILABLE, 1200.0);
             }
 

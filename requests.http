@@ -1,7 +1,7 @@
-### Global variables for testing in IntelliJ
+### Global variables for testing in IntelliJ (supply tokens via http-client.private.env.json or Keycloak — never commit signed JWTs)
 @baseUrl = http://localhost:8081
-@serviceToken = eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJmbGlnaHQtb3BlcmF0aW9ucy1zZXJ2aWNlIiwicm9sZSI6IlNFUlZJQ0UiLCJpYXQiOjE3OTE5NzE3MDksImV4cCI6MjEwNzMzMTcwOX0.nmoac7CrOG6J5m_J5quGzgu2ZkZnMiMkivRXU_F5ypo
-@userToken = eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJtZWNoYW5pYzEiLCJyb2xlIjoiQUlSQ1JBRlRfTUVDSEFOSUMiLCJpYXQiOjE3OTE5NzE3MDksImV4cCI6MjEwNzMzMTcwOX0.tcxw6LEgZgZOraABZcjstYat2gqHqPHP_zywzC6LW1k
+@serviceToken = {{$env.SERVICE_TOKEN}}
+@userToken = {{$env.USER_TOKEN}}
 
 ### ==============================================================================
 ### 1. Actuator & Documentation (Public Endpoints)

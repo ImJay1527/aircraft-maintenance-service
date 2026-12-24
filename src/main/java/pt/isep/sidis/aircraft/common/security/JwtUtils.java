@@ -19,13 +19,16 @@ public class JwtUtils {
 
     public static final String SERVICE_ROLE = "SERVICE";
 
-    @Value("${sidis.jwt.secret}")
+    @Value("${sidis.jwt.secret:}")
     private String jwtSecret;
 
-    @Value("${sidis.jwt.expiration-ms}")
+    @Value("${sidis.jwt.expiration-ms:86400000}")
     private long jwtExpirationMs;
 
     private Key key() {
+        if (jwtSecret == null || jwtSecret.isBlank()) {
+            throw new IllegalStateException("JWT_SECRET must be configured when using HS256 JWT authentication");
+        }
         return Keys.hmacShaKeyFor(jwtSecret.getBytes());
     }
 

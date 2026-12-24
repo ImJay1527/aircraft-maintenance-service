@@ -54,6 +54,7 @@ public class RabbitMQConfig {
     /**
      * Dedicated queue per replica instance (Publish/Subscribe pattern).
      * Bound to flight.# events from flight-operations-service and aircraft.# events from peer replicas.
+     * Expires 10 minutes after its consumer disconnects so terminated k3s pods do not leak orphan queues.
      */
     @Bean
     public Queue aircraftQueue(@Value("${aisafe.rabbitmq.aircraft-queue:aircraft.events.${aircraft.instance-name:instance1}}") String queueName) {
@@ -62,6 +63,7 @@ public class RabbitMQConfig {
                 .withArgument("x-dead-letter-routing-key", DLQ_NAME)
                 .withArgument("x-max-length", 1000)
                 .withArgument("x-message-ttl", 86400000)
+                .withArgument("x-expires", 600000)
                 .build();
     }
 

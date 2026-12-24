@@ -4,10 +4,14 @@
 #
 # Usage:
 #   ./scripts/deploy-k3s.sh          # Build image, import into k3s containerd, and deploy stack
-#   ./scripts/deploy-k3s.sh --down   # Delete the aisafe namespace resources deployed by this script
+#   ./scripts/deploy-k3s.sh --down   # Delete workloads (keeps PVCs/data)
+#   ./scripts/deploy-k3s.sh --purge  # Delete the entire aisafe namespace (including PVCs and Secrets)
 #
-# Override secrets via environment variables before running (never commit real secrets to Git):
-#   DB_PASSWORD=... READ_DB_PASSWORD=... JWT_SECRET=... OAUTH2_CLIENT_SECRET=... DEMO_USER_PASSWORD=...
+# Required secrets must be supplied via a local gitignored .env file or exported in the environment
+# (never hardcoded in Git):
+#   DB_PASSWORD, READ_DB_PASSWORD, JWT_SECRET, SSL_PASSWORD, OAUTH2_CLIENT_SECRET,
+#   RABBITMQ_USER, RABBITMQ_PASSWORD, KC_BOOTSTRAP_ADMIN_PASSWORD,
+#   FLIGHTOPS_OAUTH2_CLIENT_SECRET, AIRPORTS_OAUTH2_CLIENT_SECRET, DEMO_USER_PASSWORD
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
@@ -21,17 +25,44 @@ KUBECTL=(sudo k3s kubectl)
 NAMESPACE="aisafe"
 
 if [[ "${1:-}" == "--down" ]]; then
-  echo "Removing aircraft-maintenance-service & WP4 manifests from namespace '$NAMESPACE'..."
+  echo "Removing aircraft-maintenance-service & WP4 workloads from namespace '$NAMESPACE' (PVCs kept; use --purge to wipe volumes)..."
   for f in k8s/deployment.yaml k8s/configmap.yaml k8s/rabbitmq-tls.yaml k8s/keycloak.yaml k8s/mongodb.yaml k8s/postgres.yaml; do
     "${KUBECTL[@]}" delete -f "$f" --ignore-not-found
   done
   exit 0
 fi
 
+if [[ "${1:-}" == "--purge" ]]; then
+  echo "Deleting entire namespace '$NAMESPACE' (workloads, Secrets, and database PVCs)..."
+  "${KUBECTL[@]}" delete namespace "$NAMESPACE" --ignore-not-found
+  exit 0
+fi
+
+# Load local .env if present (gitignored)
+if [[ -f .env ]]; then
+  set -a
+  # shellcheck disable=SC1091
+  source .env
+  set +a
+fi
+
+# Validate required secrets (fail closed, zero hardcoded defaults in Git)
+: "${DB_PASSWORD:?Set DB_PASSWORD in .env or environment}"
+: "${READ_DB_PASSWORD:?Set READ_DB_PASSWORD in .env or environment}"
+: "${JWT_SECRET:?Set JWT_SECRET in .env or environment}"
+: "${SSL_PASSWORD:?Set SSL_PASSWORD in .env or environment}"
+: "${OAUTH2_CLIENT_SECRET:?Set OAUTH2_CLIENT_SECRET in .env or environment}"
+: "${RABBITMQ_USER:?Set RABBITMQ_USER in .env or environment}"
+: "${RABBITMQ_PASSWORD:?Set RABBITMQ_PASSWORD in .env or environment}"
+: "${KC_BOOTSTRAP_ADMIN_PASSWORD:?Set KC_BOOTSTRAP_ADMIN_PASSWORD in .env or environment}"
+: "${FLIGHTOPS_OAUTH2_CLIENT_SECRET:?Set FLIGHTOPS_OAUTH2_CLIENT_SECRET in .env or environment}"
+: "${AIRPORTS_OAUTH2_CLIENT_SECRET:?Set AIRPORTS_OAUTH2_CLIENT_SECRET in .env or environment}"
+: "${DEMO_USER_PASSWORD:?Set DEMO_USER_PASSWORD in .env or environment}"
+
 # 1. Generate local Private CA & PKI certificates with k3s DNS SANs if missing
 if [[ ! -f certs/aircraft.p12 || ! -f certs/truststore.p12 || ! -f certs/rabbitmq.key ]]; then
   echo ">> 1. Generating Private CA & PKI certificates..."
-  FORCE_LOCAL=1 ./scripts/generate-dev-certs.sh
+  FORCE_LOCAL=1 SSL_PASSWORD="$SSL_PASSWORD" ./scripts/generate-dev-certs.sh
 else
   echo ">> 1. Reusing existing certs/ (delete certs/ to regenerate)."
 fi
@@ -62,22 +93,22 @@ echo ">> 3. Applying namespace, realm ConfigMap, and Secrets..."
 
 "${KUBECTL[@]}" -n "$NAMESPACE" create secret generic aircraft-maintenance-secrets \
   --from-literal=DB_USER="${DB_USER:-aircraft}" \
-  --from-literal=DB_PASSWORD="${DB_PASSWORD:-aircraft-dev-db}" \
+  --from-literal=DB_PASSWORD="$DB_PASSWORD" \
   --from-literal=READ_DB_USER="${READ_DB_USER:-aircraft}" \
-  --from-literal=READ_DB_PASSWORD="${READ_DB_PASSWORD:-aircraft-dev-read-db}" \
-  --from-literal=JWT_SECRET="${JWT_SECRET:-404E635266556A586E3272357538782F413F4428472B4B6250645367566B5970}" \
-  --from-literal=SSL_PASSWORD="${SSL_PASSWORD:-changeit}" \
-  --from-literal=OAUTH2_CLIENT_SECRET="${OAUTH2_CLIENT_SECRET:-aircraft-dev-oauth2-secret}" \
-  --from-literal=RABBITMQ_USER="${RABBITMQ_USER:-guest}" \
-  --from-literal=RABBITMQ_PASSWORD="${RABBITMQ_PASSWORD:-guest}" \
+  --from-literal=READ_DB_PASSWORD="$READ_DB_PASSWORD" \
+  --from-literal=JWT_SECRET="$JWT_SECRET" \
+  --from-literal=SSL_PASSWORD="$SSL_PASSWORD" \
+  --from-literal=OAUTH2_CLIENT_SECRET="$OAUTH2_CLIENT_SECRET" \
+  --from-literal=RABBITMQ_USER="$RABBITMQ_USER" \
+  --from-literal=RABBITMQ_PASSWORD="$RABBITMQ_PASSWORD" \
   --dry-run=client -o yaml | "${KUBECTL[@]}" apply -f -
 
 "${KUBECTL[@]}" -n "$NAMESPACE" create secret generic keycloak-secrets \
   --from-literal=KC_BOOTSTRAP_ADMIN_USERNAME="${KC_BOOTSTRAP_ADMIN_USERNAME:-admin}" \
-  --from-literal=KC_BOOTSTRAP_ADMIN_PASSWORD="${KC_BOOTSTRAP_ADMIN_PASSWORD:-admin-dev-pass}" \
-  --from-literal=FLIGHTOPS_OAUTH2_CLIENT_SECRET="${FLIGHTOPS_OAUTH2_CLIENT_SECRET:-flightops-dev-oauth2-secret}" \
-  --from-literal=AIRPORTS_OAUTH2_CLIENT_SECRET="${AIRPORTS_OAUTH2_CLIENT_SECRET:-airports-dev-oauth2-secret}" \
-  --from-literal=DEMO_USER_PASSWORD="${DEMO_USER_PASSWORD:-aisafe-demo-pass}" \
+  --from-literal=KC_BOOTSTRAP_ADMIN_PASSWORD="$KC_BOOTSTRAP_ADMIN_PASSWORD" \
+  --from-literal=FLIGHTOPS_OAUTH2_CLIENT_SECRET="$FLIGHTOPS_OAUTH2_CLIENT_SECRET" \
+  --from-literal=AIRPORTS_OAUTH2_CLIENT_SECRET="$AIRPORTS_OAUTH2_CLIENT_SECRET" \
+  --from-literal=DEMO_USER_PASSWORD="$DEMO_USER_PASSWORD" \
   --dry-run=client -o yaml | "${KUBECTL[@]}" apply -f -
 
 # 4. Deploy databases, Keycloak, RabbitMQ AMQPS, and aircraft-maintenance-service replicas

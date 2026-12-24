@@ -52,7 +52,7 @@ spec:
   owner: group-8-andre
   system: aisafe-flight-management
   definition:
-    $text: /v3/api-docs
+    $text: ./docs/openapi.json
 ---
 apiVersion: backstage.io/v1alpha1
 kind: API
@@ -65,7 +65,7 @@ spec:
   owner: group-8-andre
   system: aisafe-flight-management
   definition:
-    $text: /v3/api-docs
+    $text: ./docs/openapi.json
 ---
 apiVersion: backstage.io/v1alpha1
 kind: API

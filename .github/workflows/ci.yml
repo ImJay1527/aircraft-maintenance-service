@@ -37,8 +37,51 @@ jobs:
       - name: Generate ephemeral dev PKI for TLS/mTLS tests
         run: FORCE_LOCAL=1 ./scripts/generate-dev-certs.sh
 
-      - name: Build, run all tests (unit, integration, Pact D0), and package JAR
+      - name: Build, run all tests (unit, integration, Pact D0, OpenAPI contract), and package JAR
         run: ./mvnw -B verify
+
+      - name: Run Postman / Newman API contract suite against 2-instance cluster
+        run: |
+          set -euo pipefail
+          export JWT_SECRET="$(openssl rand -hex 32)"
+          mint_jwt() {
+            python3 - "$1" "$2" "$JWT_SECRET" <<'PY'
+          import base64, hashlib, hmac, json, sys, time
+          sub, role, secret = sys.argv[1], sys.argv[2], sys.argv[3]
+          b64 = lambda b: base64.urlsafe_b64encode(b).rstrip(b'=').decode()
+          hdr = b64(json.dumps({"alg": "HS256", "typ": "JWT"}, separators=(",", ":")).encode())
+          now = int(time.time())
+          pay = b64(json.dumps({"sub": sub, "role": role, "iat": now, "exp": now + 3600}, separators=(",", ":")).encode())
+          sig = b64(hmac.new(secret.encode(), f"{hdr}.{pay}".encode(), hashlib.sha256).digest())
+          print(f"{hdr}.{pay}.{sig}")
+          PY
+          }
+
+          JAR=$(ls target/aircraft-maintenance-service-*.jar | grep -v original | head -1)
+          java -jar "$JAR" --spring.profiles.active=instance1 > /tmp/aircraft-1.log 2>&1 &
+          PID1=$!
+          java -jar "$JAR" --spring.profiles.active=instance2 > /tmp/aircraft-2.log 2>&1 &
+          PID2=$!
+          trap 'kill $PID1 $PID2 2>/dev/null || true' EXIT
+
+          for port in 8081 8091; do
+            for i in $(seq 1 60); do
+              if curl -sf "http://localhost:$port/actuator/health" >/dev/null 2>&1; then
+                echo "Instance on port $port ready."
+                break
+              fi
+              sleep 1
+            done
+          done
+
+          npx --yes newman@6 run postman/aircraft-maintenance.postman_collection.json \
+            -e postman/local.postman_environment.json \
+            --env-var "serviceToken=$(mint_jwt flight-operations-service SERVICE)" \
+            --env-var "userToken=$(mint_jwt mechanic1 AIRCRAFT_MECHANIC)" \
+            --env-var "techToken=$(mint_jwt technician1 MAINTENANCE_TECHNICIAN)" \
+            --env-var "supervisorToken=$(mint_jwt supervisor1 MAINTENANCE_SUPERVISOR)" \
+            --env-var "atccToken=$(mint_jwt atcc1 ATCC)" \
+            --env-var "adminToken=$(mint_jwt admin ADMIN,MAINTENANCE_TECHNICIAN,MAINTENANCE_SUPERVISOR,ATCC)"
 
       - name: Build and verify non-root Docker image
         run: |
@@ -54,3 +97,22 @@ jobs:
           format: 'table'
           severity: 'CRITICAL,HIGH'
           exit-code: '0'
+
+  publish:
+    name: Publish container image to GHCR
+    needs: [build-and-test]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Build and push versioned OCI image
+        run: |
+          IMAGE="ghcr.io/${GITHUB_REPOSITORY,,}"
+          echo "${{ github.token }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
+          docker build -t "$IMAGE:${GITHUB_SHA::7}" -t "$IMAGE:latest" .
+          docker push --all-tags "$IMAGE"

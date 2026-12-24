@@ -129,6 +129,9 @@
                 <artifactId>maven-surefire-plugin</artifactId>
                 <configuration>
                     <argLine>-XX:+EnableDynamicAgentLoading</argLine>
+                    <environmentVariables>
+                        <JWT_SECRET>junit-test-only-hs256-signing-key-not-for-production-use-64bytes</JWT_SECRET>
+                    </environmentVariables>
                 </configuration>
             </plugin>
             <plugin>

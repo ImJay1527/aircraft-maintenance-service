@@ -21,9 +21,9 @@ Decomposed from the monolithic PSOFT legacy application using **Domain-Driven De
 
 The system architecture is grounded in foundational distributed systems theory:
 
-1. **Active Component Cloning & High Availability:**
-   * Eliminates Single Points of Failure at the application and database tiers through active multi-instance replication (`aircraft-1`, `aircraft-2`, `aircraft-3`).
-   * Adheres strictly to the **Database-per-Service** pattern: each instance is backed by its own isolated database schema (H2 or dedicated PostgreSQL container), ensuring that failure of an instance or its database container does not compromise the availability of surviving replicas.
+1. **Active Component Cloning & High Availability (Shared Service DB in Assignment 3 — ADR-9):**
+   * Eliminates Single Points of Failure at the application tier through active multi-instance replication (`replicas: 2` in `k3s`, or `aircraft-1..3` in local/Compose testing).
+   * Adheres strictly to the **Database-per-Service** pattern across microservices (`flight-operations-service` and `airports-routes-service` never touch `aircraft-maintenance-service` databases). In Assignment 3 (`ADR-9` + `ADR-14`), all replicas of `aircraft-maintenance-service` share a dedicated **PostgreSQL Write/Event Store** (`aircraft-db`, enabling atomic `UNIQUE(stream_id, version)` optimistic concurrency across replicas) and a dedicated **MongoDB CQRS Read DB** (`aircraft-read-db`). Legacy per-replica isolated DB mode (`ADR-2`) remains supported for Assignment 1/2 P2P cluster demonstrations.
 2. **CAP Theorem (AP) & PACELC (PA/EL):**
    * Prioritizes **Availability** and **Partition Tolerance** ($AP$) over immediate linearizable consistency, as air traffic queries must remain non-blocking even during network degradation.
    * Under non-partitioned operation, prioritizes **Latency** ($EL$) by serving local records with zero network hops.
@@ -107,6 +107,22 @@ FORCE_LOCAL=1 ./scripts/generate-dev-certs.sh
 ```
 Keycloak realm import configuration is provided in `keycloak/aisafe-realm.json` (credentials injected via environment variables / Kubernetes Secrets).
 
+### Option D: Kubernetes (`k3s`) Production-Like Deployment (Assignment 3 — WP4 & WP5)
+Deploys **2 non-root replicas** (`USER 1001:1001`, `startupProbe`/`livenessProbe`/`readinessProbe`), shared PostgreSQL Write/Event Store (`aircraft-db`), MongoDB CQRS Read DB (`aircraft-read-db`), Keycloak 26 (realm `aisafe`), and RabbitMQ AMQPS TLS 1.3 (`5671`):
+
+```bash
+# 1. Install k3s (if not already installed):
+curl -sfL https://get.k3s.io | sh -
+
+# 2. Create a local gitignored .env with all required secrets (never commit real secrets to Git), then deploy:
+./scripts/deploy-k3s.sh
+
+# Tear down workloads (keeps PVCs) or purge entire aisafe namespace (deletes PVCs & Secrets):
+./scripts/deploy-k3s.sh --down
+./scripts/deploy-k3s.sh --purge
+```
+Full step-by-step `k3s` instructions and the DLQ inspection/reprocessing runbook (`./scripts/reprocess-dlq.sh`) are documented in [k8s/README.md](k8s/README.md).
+
 ---
 
 ## 5. Live Demonstration & Verification
@@ -122,12 +138,12 @@ With instances running, execute the automated demonstration script to validate d
 ```
 *Outputs color-coded validation of Local Hit, P2P Forwarding, Reverse Forwarding, Loop Prevention, Security Boundary, and Maintenance Reports.*
 
-### 2. JUnit & Pact Automated Test Suite (201 Tests)
+### 2. JUnit & Pact Automated Test Suite (202 Tests)
 ```bash
 FORCE_LOCAL=1 ./scripts/generate-dev-certs.sh
 ./mvnw clean test
 ```
-*Executes 201 unit, integration, and Pact D0 contract tests covering Event Sourcing (N=6 snapshots, temporal queries, upcasting, CQRS rebuild), Polyglot MongoDB CQRS Read Model (`MongoAircraftReadModel`, async `ReadModelProjectionListener` bulkhead, `AircraftQueryService`, `MaintenanceQueryService`, failover to write side), SFO Step T3 (38-min turnaround, isolation countermeasures, AMQP listener, idempotency, `requestedBy` actor audit, DLQ, Pact D0 consumer-generated contract verification), W3C `traceparent`/`tracestate` propagation across AMQP and Outbox (`FOR UPDATE SKIP LOCKED`), OAuth2/Keycloak JWKS & RBAC matrix, TLS 1.3 mTLS, Observability probes/Prometheus, 3-instance cluster replication, Outbox, and RabbitMQ messaging.*
+*Executes 202 unit, integration, OpenAPI contract, and Pact D0 contract tests covering Event Sourcing (N=6 snapshots, temporal queries, upcasting, CQRS rebuild), Polyglot MongoDB CQRS Read Model (`MongoAircraftReadModel`, async `ReadModelProjectionListener` bulkhead, `AircraftQueryService`, `MaintenanceQueryService`, failover to write side), SFO Step T3 (38-min turnaround, isolation countermeasures, AMQP listener, idempotency, `requestedBy` actor audit, DLQ, Pact D0 consumer-generated contract verification), W3C `traceparent`/`tracestate` propagation across AMQP and Outbox (`FOR UPDATE SKIP LOCKED`), OAuth2/Keycloak JWKS & RBAC matrix, TLS 1.3 mTLS, Observability probes/Prometheus, 3-instance cluster replication, Outbox, and RabbitMQ messaging.*
 
 ### 3. Newman / Postman Collection
 ```bash
@@ -143,10 +159,12 @@ npx -y newman run postman/aircraft-maintenance.postman_collection.json -e postma
 
 ## 6. Project Documentation Index
 
-* [docs/architecture.md](docs/architecture.md): **Comprehensive Architectural & Distributed Design Document** (Group 8 parameters & variants, ISO/IEC 25010:2023 Q0 scenarios, ADRs 1–13, Kruchten's 4+1 views, WP4 security & PKI architecture).
+* [docs/architecture.md](docs/architecture.md): **Comprehensive Architectural & Distributed Design Document** (Group 8 parameters & variants, ISO/IEC 25010:2023 Q0 scenarios, ADRs 1–15, Kruchten's 4+1 views, WP4 security & PKI architecture).
+* [docs/openapi.json](docs/openapi.json): **OpenAPI 3.0 Specification** (exported from `/v3/api-docs` and verified by `OpenApiContractTest`).
 * [docs/C4-Model.md](docs/C4-Model.md): **C4+1 Model Diagrams** (Context, Container, Component, Deployment, and Sequence diagrams).
-* [docs/AMQP_CONTRACT.md](docs/AMQP_CONTRACT.md): **AMQP & SFO Saga Step T3 Message Contract** (Exchanges, DLQs, Domain Events & Pact D0 Reply Schema).
-* [docs/service-contracts.md](docs/service-contracts.md): **Inter-Service REST Contract Agreement** (Shared across all 3 microservices).
+* [docs/AMQP_CONTRACT.md](docs/AMQP_CONTRACT.md): **AMQP, SFO Saga Step T3 & DLQ Runbook** (Exchanges, DLQs, Domain Events, W3C `traceparent`, & Pact D0 Reply Schema).
+* [docs/service-contracts.md](docs/service-contracts.md): **Inter-Service REST & Saga Contract Agreement** (Shared across all 3 microservices).
+* [k8s/README.md](k8s/README.md): **Kubernetes (`k3s`) Deployment & DLQ Reprocessing Guide**.
 * [catalog-info.yaml](catalog-info.yaml): **Backstage Service Catalogue Descriptor**.
 * [keycloak/aisafe-realm.json](keycloak/aisafe-realm.json): **Keycloak Realm Export** (`aisafe`, RBAC roles, service accounts, and audience mapper).
 * [requests.http](requests.http): **IntelliJ HTTP Client Requests** for manual API and `/api/v3/aircraft/**` execution.
