@@ -84,7 +84,8 @@ public class SfoSagaT3Listener {
                     command.flightNumber(),
                     command.departure(),
                     command.arrival(),
-                    command.reason()
+                    command.reason(),
+                    command.requestedBy()
             );
         }
 
@@ -169,14 +170,16 @@ public class SfoSagaT3Listener {
                             command.sagaId(),
                             effectiveEventId,
                             command.aircraftRegistration(),
-                            command.reason())
+                            command.reason(),
+                            command.requestedBy())
                     : reservationService.reserveAircraft(
                             command.sagaId(),
                             effectiveEventId,
                             command.aircraftRegistration(),
                             command.flightNumber(),
                             command.departure(),
-                            command.arrival());
+                            command.arrival(),
+                            command.requestedBy());
 
             SfoSagaT3Reply reply = new SfoSagaT3Reply(
                     decision.sagaId(),

@@ -191,7 +191,28 @@ To avoid infinite redelivery loops on transient errors:
    - `spring.rabbitmq.listener.simple.retry.enabled=true`
    - `spring.rabbitmq.listener.simple.retry.max-attempts=3`
    - `spring.rabbitmq.listener.simple.default-requeue-rejected=false`
-3. After 3 failed delivery attempts, the poison message is rejected without requeue and routed directly into `aircraft.events.dlq` for operator inspection.
+3. After 3 failed delivery attempts, the poison message is rejected without requeue and routed directly into `aircraft.events.dlq` (or `saga.sfo.t3.dlq` for SFO Step T3 commands) for operator inspection.
+
+### 4.1 DLQ Inspection & Reprocessing Procedure (Runbook)
+
+Both DLQs (`saga.sfo.t3.dlq` and `aircraft.events.dlq`) can be inspected and safely reprocessed after root-cause remediation using `scripts/reprocess-dlq.sh` (backed by the RabbitMQ Management HTTP API):
+
+```bash
+# In k3s, expose RabbitMQ Management first:
+kubectl -n aisafe port-forward svc/rabbitmq 15672:15672
+
+# 1. Inspect dead-lettered messages without consuming them (ack_requeue_true):
+./scripts/reprocess-dlq.sh inspect saga.sfo.t3.dlq
+./scripts/reprocess-dlq.sh inspect aircraft.events.dlq
+
+# 2. Preview replay without modifying the queue:
+DRY_RUN=1 ./scripts/reprocess-dlq.sh replay saga.sfo.t3.dlq
+
+# 3. Replay messages back to aisafe.events using their original x-death routing key:
+./scripts/reprocess-dlq.sh replay saga.sfo.t3.dlq
+```
+
+Replayed messages strip old `x-death` headers, stamp `x-dlq-reprocessed: true`, preserve `message_id`/`eventId`/`traceparent`, and remain safe under `ProcessedEvent` idempotency. Messages that are permanently malformed (schema/JSON poison pills) should be archived from the inspection output and purged rather than replayed.
 
 ---
 

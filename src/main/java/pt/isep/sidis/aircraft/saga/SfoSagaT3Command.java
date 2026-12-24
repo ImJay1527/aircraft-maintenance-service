@@ -22,8 +22,22 @@ public record SfoSagaT3Command(
         Instant departure,
         @JsonAlias({"arrival", "arrivalTime", "scheduledArrival"})
         Instant arrival,
-        String reason
+        String reason,
+        @JsonAlias({"requestedBy", "actorId", "causedBy"})
+        String requestedBy
 ) {
+    public SfoSagaT3Command(String sagaId,
+                            String eventId,
+                            String step,
+                            String action,
+                            String aircraftRegistration,
+                            String flightNumber,
+                            Instant departure,
+                            Instant arrival,
+                            String reason) {
+        this(sagaId, eventId, step, action, aircraftRegistration, flightNumber, departure, arrival, reason, null);
+    }
+
     public boolean isCompensation() {
         return "ReleaseAircraft".equalsIgnoreCase(action)
                 || "COMPENSATE".equalsIgnoreCase(action)

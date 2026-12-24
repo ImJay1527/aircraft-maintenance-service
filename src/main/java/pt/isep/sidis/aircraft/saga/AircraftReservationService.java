@@ -82,6 +82,16 @@ public class AircraftReservationService {
                                                String flightNumber,
                                                Instant departureTime,
                                                Instant arrivalTime) {
+        return reserveAircraft(sagaId, eventId, registration, flightNumber, departureTime, arrivalTime, null);
+    }
+
+    public ReservationDecision reserveAircraft(String sagaId,
+                                               String eventId,
+                                               String registration,
+                                               String flightNumber,
+                                               Instant departureTime,
+                                               Instant arrivalTime,
+                                               String requestedBy) {
         if (sagaId == null || sagaId.isBlank()) {
             return new ReservationDecision(sagaId, registration, DecisionStatus.REJECTED, "Missing sagaId");
         }
@@ -98,7 +108,7 @@ public class AircraftReservationService {
         for (int attempt = 1; attempt <= MAX_CONCURRENCY_RETRIES; attempt++) {
             try {
                 ReservationDecision decision = transactionTemplate.execute(status ->
-                        attemptReserveInTransaction(sagaId, eventId, reg, flightNumber, departureTime, arrivalTime)
+                        attemptReserveInTransaction(sagaId, eventId, reg, flightNumber, departureTime, arrivalTime, requestedBy)
                 );
                 if (decision != null) {
                     return decision;
@@ -120,6 +130,14 @@ public class AircraftReservationService {
                                                   String eventId,
                                                   String registration,
                                                   String reason) {
+        return releaseReservation(sagaId, eventId, registration, reason, null);
+    }
+
+    public ReservationDecision releaseReservation(String sagaId,
+                                                  String eventId,
+                                                  String registration,
+                                                  String reason,
+                                                  String requestedBy) {
         if (sagaId == null || sagaId.isBlank() || registration == null || registration.isBlank()) {
             return new ReservationDecision(sagaId, registration, DecisionStatus.RELEASED,
                     "No-op compensation: missing sagaId or registration");
@@ -130,7 +148,7 @@ public class AircraftReservationService {
         for (int attempt = 1; attempt <= MAX_CONCURRENCY_RETRIES; attempt++) {
             try {
                 ReservationDecision decision = transactionTemplate.execute(status ->
-                        attemptReleaseInTransaction(sagaId, eventId, reg, reason)
+                        attemptReleaseInTransaction(sagaId, eventId, reg, reason, requestedBy)
                 );
                 if (decision != null) {
                     return decision;
@@ -152,7 +170,8 @@ public class AircraftReservationService {
                                                             String reg,
                                                             String flightNumber,
                                                             Instant departureTime,
-                                                            Instant arrivalTime) {
+                                                            Instant arrivalTime,
+                                                            String requestedBy) {
         if (eventId != null && !eventId.isBlank()) {
             var existingProcessed = processedEventRepository.findByEventId(eventId);
             if (existingProcessed.isPresent()) {
@@ -214,19 +233,20 @@ public class AircraftReservationService {
         payload.put("departureTime", departureTime.toString());
         payload.put("arrivalTime", arrivalTime.toString());
 
-        eventStore.appendEvent(reg, state.getVersion(), AircraftEventTypes.AIRCRAFT_RESERVED, payload, sagaId);
+        eventStore.appendEvent(reg, state.getVersion(), AircraftEventTypes.AIRCRAFT_RESERVED, payload, sagaId, requestedBy);
         projectionService.syncFromEventStore(reg);
         recordProcessedEventIfPresent(eventId, "ReserveAircraftCommand:" + DecisionStatus.RESERVED.name());
 
-        logger.info("Reserved aircraft {} for saga {} [{} .. {}] (min turnaround {} min)",
-                reg, sagaId, departureTime, arrivalTime, minTurnaroundMinutes);
+        logger.info("Reserved aircraft {} for saga {} [{} .. {}] (min turnaround {} min, requestedBy={})",
+                reg, sagaId, departureTime, arrivalTime, minTurnaroundMinutes, requestedBy);
         return new ReservationDecision(sagaId, reg, DecisionStatus.RESERVED, "Aircraft reserved for flight window");
     }
 
     private ReservationDecision attemptReleaseInTransaction(String sagaId,
                                                             String eventId,
                                                             String reg,
-                                                            String reason) {
+                                                            String reason,
+                                                            String requestedBy) {
         if (eventId != null && !eventId.isBlank() && processedEventRepository.existsByEventId(eventId)) {
             logger.info("Idempotent consumer: ignoring duplicate release eventId [{}] for saga {}", eventId, sagaId);
             return new ReservationDecision(sagaId, reg, DecisionStatus.RELEASED, "Already released (idempotent)");
@@ -248,11 +268,11 @@ public class AircraftReservationService {
         payload.put("reservationId", sagaId);
         payload.put("reason", (reason != null && !reason.isBlank()) ? reason : "SFO Saga compensation");
 
-        eventStore.appendEvent(reg, state.getVersion(), AircraftEventTypes.RESERVATION_RELEASED, payload, sagaId);
+        eventStore.appendEvent(reg, state.getVersion(), AircraftEventTypes.RESERVATION_RELEASED, payload, sagaId, requestedBy);
         projectionService.syncFromEventStore(reg);
         recordProcessedEventIfPresent(eventId, "ReleaseAircraftCommand");
 
-        logger.info("Released reservation {} for aircraft {} (compensation)", sagaId, reg);
+        logger.info("Released reservation {} for aircraft {} (compensation, requestedBy={})", sagaId, reg, requestedBy);
         return new ReservationDecision(sagaId, reg, DecisionStatus.RELEASED, "Aircraft reservation released");
     }
 

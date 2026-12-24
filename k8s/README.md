@@ -81,3 +81,18 @@ k3s kubectl -n aisafe rollout status deployment/keycloak
 k3s kubectl -n aisafe rollout status deployment/rabbitmq
 k3s kubectl -n aisafe rollout status deployment/aircraft-maintenance-service
 ```
+
+## 5. DLQ Inspection & Reprocessing Procedure
+When messages are routed to `saga.sfo.t3.dlq` or `aircraft.events.dlq` after exhausting retries or failing payload validation:
+```bash
+k3s kubectl -n aisafe port-forward svc/rabbitmq 15672:15672
+
+# Non-destructive inspection (shows eventId, original routing key, x-death reason, traceparent, payload):
+./scripts/reprocess-dlq.sh inspect saga.sfo.t3.dlq
+
+# Dry-run preview before replaying:
+DRY_RUN=1 ./scripts/reprocess-dlq.sh replay saga.sfo.t3.dlq
+
+# Replay back to exchange aisafe.events (idempotent via ProcessedEvent):
+./scripts/reprocess-dlq.sh replay saga.sfo.t3.dlq
+```

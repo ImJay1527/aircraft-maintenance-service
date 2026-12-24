@@ -257,4 +257,54 @@ class SfoSagaT3ListenerTest {
         assertThat(processed.getMessageProperties().getHeaders().get("traceparent")).isEqualTo(traceparent);
         assertThat(processed.getMessageProperties().getHeaders().get("tracestate")).isEqualTo(tracestate);
     }
+
+    @Test
+    void requestedByActorIsRecordedAsEventStoreCausedByOnReserveAndRelease() {
+        String reg = "CS-ACTOR1";
+        aircraftCommandHandler.handle(new RegisterAircraftCommand(reg, "SN-ACTOR-1", "A320neo"));
+
+        RabbitTemplate mockTemplate = mock(RabbitTemplate.class);
+        SimpleMeterRegistry metrics = new SimpleMeterRegistry();
+        SfoSagaT3Listener listener = buildListener(mockTemplate, metrics);
+
+        String reserveJson = """
+                {
+                  "sagaId": "saga-actor-1",
+                  "eventId": "evt-actor-res-1",
+                  "step": "T3",
+                  "action": "ReserveAircraft",
+                  "requestedBy": "planner.user",
+                  "aircraftRegistration": "CS-ACTOR1",
+                  "flightNumber": "TP950",
+                  "departure": "2026-12-25T10:00:00Z",
+                  "arrival": "2026-12-25T12:00:00Z"
+                }
+                """;
+        listener.onAmqpMessage(
+                new Message(reserveJson.getBytes(StandardCharsets.UTF_8), new MessageProperties()),
+                RabbitMQConfig.ROUTING_KEY_SAGA_T3_COMMAND
+        );
+
+        var eventsAfterReserve = eventStore.listEvents(reg);
+        assertThat(eventsAfterReserve.get(eventsAfterReserve.size() - 1).getCausedBy()).isEqualTo("planner.user");
+
+        String releaseJson = """
+                {
+                  "sagaId": "saga-actor-1",
+                  "eventId": "evt-actor-rel-1",
+                  "step": "T3",
+                  "action": "ReleaseAircraft",
+                  "requestedBy": "admin.user",
+                  "aircraftRegistration": "CS-ACTOR1",
+                  "reason": "Scheduled flight cancelled"
+                }
+                """;
+        listener.onAmqpMessage(
+                new Message(releaseJson.getBytes(StandardCharsets.UTF_8), new MessageProperties()),
+                RabbitMQConfig.ROUTING_KEY_SAGA_T3_COMPENSATE
+        );
+
+        var eventsAfterRelease = eventStore.listEvents(reg);
+        assertThat(eventsAfterRelease.get(eventsAfterRelease.size() - 1).getCausedBy()).isEqualTo("admin.user");
+    }
 }

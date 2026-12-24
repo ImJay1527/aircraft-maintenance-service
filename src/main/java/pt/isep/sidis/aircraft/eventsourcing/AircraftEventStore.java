@@ -56,7 +56,17 @@ public class AircraftEventStore {
                                            String eventType,
                                            Map<String, Object> payload,
                                            String correlationId) {
-        return appendEvent(streamId, expectedVersion, eventType, payload, correlationId, Instant.now());
+        return appendEvent(streamId, expectedVersion, eventType, payload, correlationId, Instant.now(), null);
+    }
+
+    @Transactional
+    public StoredAircraftEvent appendEvent(String streamId,
+                                           long expectedVersion,
+                                           String eventType,
+                                           Map<String, Object> payload,
+                                           String correlationId,
+                                           String causedByOverride) {
+        return appendEvent(streamId, expectedVersion, eventType, payload, correlationId, Instant.now(), causedByOverride);
     }
 
     @Transactional
@@ -66,6 +76,17 @@ public class AircraftEventStore {
                                            Map<String, Object> payload,
                                            String correlationId,
                                            Instant occurredAt) {
+        return appendEvent(streamId, expectedVersion, eventType, payload, correlationId, occurredAt, null);
+    }
+
+    @Transactional
+    public StoredAircraftEvent appendEvent(String streamId,
+                                           long expectedVersion,
+                                           String eventType,
+                                           Map<String, Object> payload,
+                                           String correlationId,
+                                           Instant occurredAt,
+                                           String causedByOverride) {
         if (streamId == null || streamId.isBlank()) {
             throw new IllegalArgumentException("streamId must not be blank");
         }
@@ -87,6 +108,10 @@ public class AircraftEventStore {
             throw new IllegalStateException("Failed to serialize event payload for " + eventType, e);
         }
 
+        String causedBy = (causedByOverride != null && !causedByOverride.isBlank())
+                ? causedByOverride.trim()
+                : principalResolver.currentPrincipal();
+
         StoredAircraftEvent event = new StoredAircraftEvent(
                 UUID.randomUUID(),
                 normalizedStream,
@@ -94,7 +119,7 @@ public class AircraftEventStore {
                 eventType,
                 AircraftEventTypes.CURRENT_SCHEMA_VERSION,
                 payloadJson,
-                principalResolver.currentPrincipal(),
+                causedBy,
                 correlationId,
                 occurredAt != null ? occurredAt : Instant.now()
         );

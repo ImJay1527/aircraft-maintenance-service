@@ -804,7 +804,7 @@ Every HTTP request is traced through `RequestTracingFilter` (MDC `traceId`, `spa
 
 The architecture has been empirically validated across multiple automated and interactive suites:
 
-1. **JUnit 5, Mockito, MockMvc & Pact Provider Automated Suite (198/198 Pass with 0 Failures):**
+1. **JUnit 5, Mockito, MockMvc & Pact Provider Automated Suite (199/199 Pass with 0 Failures):**
    * **Event Sourcing & Temporal Queries (`AircraftEventStoreTest`, `AircraftV3ControllerTest`):** Append-only stream optimistic concurrency, $N=6$ snapshots, in-memory `AircraftEventUpcaster`, `GET /api/v3/aircraft/{id}/state?at=...`, immutable audit events (`causedBy`), read-model status (`GET /api/v3/aircraft/read-model/status`), and full CQRS `projections/rebuild`.
    * **Polyglot MongoDB CQRS Read Model (`CqrsReadModelQueryTest`):** Verifies version-guarded upserts in `MongoAircraftReadModel` (`aircraft_views`, `maintenance_views`, materialized `aircraft_maintenance_stats` and `model_maintenance_stats`), `X-Read-Side` / `X-Read-Model` provenance headers, and fast failover to PostgreSQL when MongoDB becomes `STALE` or unavailable.
    * **SFO Step T3, AMQP Idempotency & Pact D0 (`AircraftReservationServiceTest`, `SfoSagaT3ListenerTest`, `SfoSagaT3PactProviderTest`):** Enforces $38\text{ min}$ turnaround buffers, semantic `PENDING` locks, pessimistic/optimistic concurrency under race simulations, idempotent duplicate `eventId` handling (`RESERVED` and `REJECTED`), `ReleaseAircraft` compensation, DLQ poison rejection (`saga.sfo.t3.dlq`), Prometheus T3 metrics, and Pact D0 message contract verification (`RESERVED`, `REJECTED`, `RELEASED`).
@@ -814,4 +814,4 @@ The architecture has been empirically validated across multiple automated and in
 2. **Newman / Postman Collection (`postman/aircraft-maintenance.postman_collection.json`):**
    * Validates HTTP and HTTPS/TLS 1.3 flows including A3 `/api/v3/aircraft/**` temporal queries, `R2` fields (`minRunwayLengthMeters`, `certificationCategory`), RBAC enforcement, and Actuator Prometheus/health endpoints.
 3. **CI Pipeline (`.github/workflows/ci.yml`):**
-   * Least-privilege `contents: read`, validates all Kubernetes (`k8s/*.yaml`) and Backstage (`catalog-info.yaml`) manifests, generates ephemeral test PKI certs at build time, executes `./mvnw -B verify` (all 198 unit, integration, and Pact D0 tests + JAR packaging in one pass), verifies that the multi-stage Docker image enforces non-root execution (`USER 1001:1001`), and runs a Trivy container vulnerability scan.
+   * Least-privilege `contents: read`, validates all Kubernetes (`k8s/*.yaml`) and Backstage (`catalog-info.yaml`) manifests, generates ephemeral test PKI certs at build time, executes `./mvnw -B verify` (all 199 unit, integration, and Pact D0 tests + JAR packaging in one pass), verifies that the multi-stage Docker image enforces non-root execution (`USER 1001:1001`), and runs a Trivy container vulnerability scan.

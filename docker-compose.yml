@@ -2,6 +2,7 @@
 # 3 instances, each with its own independent PostgreSQL database.
 #
 # Usage:
+#   export JWT_SECRET="$(openssl rand -hex 32)"   # Required (never hardcode default secrets)
 #   docker compose up --build               # Start 3 instances with PostgreSQL databases
 #   docker compose up -d                    # Start in background
 #   docker compose ps                       # Check status and health
@@ -15,7 +16,7 @@
 #   aircraft-3: http://localhost:8101  (DB: localhost:5437)
 
 x-common-env: &common-env
-  JWT_SECRET: ${JWT_SECRET:-404E635266556A586E3272357538782F413F4428472B4B6250645367566B5970}
+  JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET in .env or environment}
   RABBITMQ_HOST: rabbitmq
   RABBITMQ_PORT: 5672
   RABBITMQ_USER: guest

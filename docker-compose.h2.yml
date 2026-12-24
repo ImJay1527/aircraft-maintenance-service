@@ -1,6 +1,7 @@
 # Lightweight in-memory H2 cluster (no database containers needed).
 #
 # Usage:
+#   export JWT_SECRET="$(openssl rand -hex 32)"
 #   docker compose -f docker-compose.h2.yml up --build
 
 services:
@@ -9,7 +10,7 @@ services:
     restart: unless-stopped
     ports: ["8081:8081"]
     environment:
-      JWT_SECRET: ${JWT_SECRET:-404E635266556A586E3272357538782F413F4428472B4B6250645367566B5970}
+      JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET in .env or environment}
       RABBITMQ_HOST: rabbitmq
       RABBITMQ_PORT: 5672
       AISAFE_RABBITMQ_LISTENER_AUTO_STARTUP: "true"
@@ -31,7 +32,7 @@ services:
     restart: unless-stopped
     ports: ["8091:8081"]
     environment:
-      JWT_SECRET: ${JWT_SECRET:-404E635266556A586E3272357538782F413F4428472B4B6250645367566B5970}
+      JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET in .env or environment}
       RABBITMQ_HOST: rabbitmq
       RABBITMQ_PORT: 5672
       AISAFE_RABBITMQ_LISTENER_AUTO_STARTUP: "true"
@@ -53,7 +54,7 @@ services:
     restart: unless-stopped
     ports: ["8101:8081"]
     environment:
-      JWT_SECRET: ${JWT_SECRET:-404E635266556A586E3272357538782F413F4428472B4B6250645367566B5970}
+      JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET in .env or environment}
       RABBITMQ_HOST: rabbitmq
       RABBITMQ_PORT: 5672
       AISAFE_RABBITMQ_LISTENER_AUTO_STARTUP: "true"
