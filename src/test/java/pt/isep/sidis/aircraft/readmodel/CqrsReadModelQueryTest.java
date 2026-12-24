@@ -27,6 +27,8 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Optional;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -226,6 +228,38 @@ class CqrsReadModelQueryTest {
         assertThat(res.data().getLink("self")).isPresent();
         assertThat(res.data().getLink("start")).isPresent();
         assertThat(res.data().getLink("cancel")).isPresent();
+    }
+
+    @Test
+    void projectionListenerDispatchesAsynchronouslyWithoutBlockingWriteOrSagaThread() throws Exception {
+        CountDownLatch started = new CountDownLatch(1);
+        CountDownLatch unblock = new CountDownLatch(1);
+        CountDownLatch finished = new CountDownLatch(1);
+
+        when(mockReadModel.state()).thenReturn(ReadModelState.READY);
+        doAnswer(invocation -> {
+            started.countDown();
+            unblock.await(5, TimeUnit.SECONDS);
+            finished.countDown();
+            return null;
+        }).when(mockReadModel).projectAircraft(any(AircraftReadView.class));
+
+        ReadModelProjectionListener listener = new ReadModelProjectionListener(mockReadModel);
+        try {
+            long t0 = System.nanoTime();
+            listener.onAircraftProjected(new ReadModelProjectionListener.AircraftProjectedEvent(
+                    sampleAircraftView("CS-TPA", 7L, AircraftStatus.AVAILABLE)));
+            long elapsedMs = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - t0);
+
+            // Must return immediately without waiting for slow/down MongoDB
+            assertThat(elapsedMs).isLessThan(500L);
+            assertThat(started.await(2, TimeUnit.SECONDS)).isTrue();
+
+            unblock.countDown();
+            assertThat(finished.await(2, TimeUnit.SECONDS)).isTrue();
+        } finally {
+            listener.shutdown();
+        }
     }
 
     private AircraftReadView sampleAircraftView(String reg, long version, AircraftStatus status) {
