@@ -8,6 +8,8 @@ RUN mvn -B clean package -DskipTests
 
 # ---- run stage (non-root) ----
 FROM eclipse-temurin:21-jre
+LABEL org.opencontainers.image.source="https://github.com/ImJay1527/aircraft-maintenance-service"
+LABEL org.opencontainers.image.description="AISafe Aircraft & Maintenance Microservice (LETI-SIDIS Group 8)"
 RUN apt-get update \
     && apt-get install -y --no-install-recommends curl \
     && rm -rf /var/lib/apt/lists/* \
