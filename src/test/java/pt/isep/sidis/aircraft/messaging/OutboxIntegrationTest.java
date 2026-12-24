@@ -18,6 +18,11 @@ import pt.isep.sidis.aircraft.messaging.outbox.OutboxEvent;
 import pt.isep.sidis.aircraft.messaging.outbox.OutboxEventRepository;
 
 import java.util.List;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -46,6 +51,9 @@ public class OutboxIntegrationTest {
 
     @Autowired
     private RabbitTemplate rabbitTemplate;
+
+    @Autowired
+    private TransactionTemplate transactionTemplate;
 
     @Test
     void rabbitTemplateHonorsSpringBootObservationProperty() {
@@ -99,7 +107,7 @@ public class OutboxIntegrationTest {
                 tracestate
         );
 
-        when(mockRepo.findTop50ByStatusOrderByIdAsc("PENDING")).thenReturn(List.of(event));
+        when(mockRepo.findTop50ForUpdateSkipLocked("PENDING")).thenReturn(List.of(event));
         doAnswer(invocation -> {
             Consumer<TransactionStatus> action = invocation.getArgument(0);
             action.accept(mock(TransactionStatus.class));
@@ -123,6 +131,45 @@ public class OutboxIntegrationTest {
         assertThat(sent.getMessageProperties().getHeaders().get("traceparent")).isEqualTo(traceparent);
         assertThat(sent.getMessageProperties().getHeaders().get("tracestate")).isEqualTo(tracestate);
         assertThat(sent.getMessageProperties().getMessageId()).isEqualTo("evt-outbox-trace-1");
+    }
+
+    @Test
+    void concurrentReplicasSkipLockedPendingOutboxRows() throws Exception {
+        outboxEventRepository.deleteAll();
+        OutboxEvent saved = outboxEventRepository.saveAndFlush(new OutboxEvent(
+                "evt-skip-locked-1",
+                "AircraftStatusChanged",
+                RabbitMQConfig.ROUTING_KEY_AIRCRAFT_STATUS,
+                "{\"registration\":\"CS-TPA\"}"
+        ));
+
+        CountDownLatch firstLocked = new CountDownLatch(1);
+        CountDownLatch releaseFirst = new CountDownLatch(1);
+
+        try (ExecutorService executor = Executors.newSingleThreadExecutor()) {
+            Future<Integer> firstReplica = executor.submit(() -> transactionTemplate.execute(status -> {
+                List<OutboxEvent> claimed = outboxEventRepository.findTop50ForUpdateSkipLocked("PENDING");
+                firstLocked.countDown();
+                try {
+                    assertThat(releaseFirst.await(5, TimeUnit.SECONDS)).isTrue();
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                }
+                return claimed.size();
+            }));
+
+            assertThat(firstLocked.await(5, TimeUnit.SECONDS)).isTrue();
+
+            Integer secondReplicaCount = transactionTemplate.execute(status ->
+                    outboxEventRepository.findTop50ForUpdateSkipLocked("PENDING").size()
+            );
+            assertThat(secondReplicaCount).isZero();
+
+            releaseFirst.countDown();
+            assertThat(firstReplica.get(5, TimeUnit.SECONDS)).isEqualTo(1);
+        } finally {
+            outboxEventRepository.deleteById(saved.getId());
+        }
     }
 
     @Test

@@ -89,7 +89,7 @@ public class OutboxDispatcher {
 
     public synchronized void dispatchPending() {
         transactionTemplate.executeWithoutResult(status -> {
-            List<OutboxEvent> pending = outboxRepository.findTop50ByStatusOrderByIdAsc("PENDING");
+            List<OutboxEvent> pending = outboxRepository.findTop50ForUpdateSkipLocked("PENDING");
             if (pending.isEmpty()) {
                 return;
             }
