@@ -13,20 +13,28 @@
 # In k3s, expose RabbitMQ Management first:
 #   kubectl -n aisafe port-forward svc/rabbitmq 15672:15672
 #
+# Required env vars (loaded from local gitignored .env if present):
+#   RABBITMQ_USER=...  RABBITMQ_PASSWORD=...
 # Optional env overrides:
 #   RABBITMQ_MGMT_URL=http://localhost:15672
-#   RABBITMQ_USER=guest  RABBITMQ_PASSWORD=guest
 #   RABBITMQ_VHOST=%2F   EXCHANGE=aisafe.events
 #   OVERRIDE_ROUTING_KEY=<force routing key on replay>
 set -euo pipefail
+
+if [[ -f .env ]]; then
+  set -a
+  # shellcheck disable=SC1091
+  source .env
+  set +a
+fi
 
 ACTION="${1:-inspect}"
 QUEUE="${2:-saga.sfo.t3.dlq}"
 COUNT="${3:-50}"
 
 MGMT_URL="${RABBITMQ_MGMT_URL:-http://localhost:15672}"
-USER="${RABBITMQ_USER:-guest}"
-PASS="${RABBITMQ_PASSWORD:-guest}"
+USER="${RABBITMQ_USER:?Set RABBITMQ_USER in .env or environment}"
+PASS="${RABBITMQ_PASSWORD:?Set RABBITMQ_PASSWORD in .env or environment}"
 VHOST="${RABBITMQ_VHOST:-%2F}"
 EXCHANGE="${EXCHANGE:-aisafe.events}"
 DRY_RUN="${DRY_RUN:-0}"

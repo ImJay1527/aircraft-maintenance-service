@@ -10,14 +10,12 @@ import pt.isep.sidis.aircraft.common.exceptions.ResourceNotFoundException;
 import pt.isep.sidis.aircraft.domain.Aircraft;
 import pt.isep.sidis.aircraft.domain.AircraftModel;
 import pt.isep.sidis.aircraft.domain.AircraftStatus;
-import pt.isep.sidis.aircraft.messaging.DomainEventPublisher;
 import pt.isep.sidis.aircraft.repositories.AircraftRepository;
 
 import java.time.LocalDate;
 import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.*;
-import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.*;
 
 @ExtendWith(MockitoExtension.class)
@@ -25,9 +23,6 @@ class AircraftServiceTest {
 
     @Mock
     private AircraftRepository aircraftRepository;
-
-    @Mock
-    private DomainEventPublisher eventPublisher;
 
     @InjectMocks
     private AircraftService aircraftService;
@@ -60,16 +55,5 @@ class AircraftServiceTest {
                 aircraftService.getAircraft("CS-UNKNOWN"));
 
         verify(aircraftRepository, times(1)).findByRegistrationNumber("CS-UNKNOWN");
-    }
-
-    @Test
-    void testCreateAircraft() {
-        when(aircraftRepository.save(any(Aircraft.class))).thenReturn(aircraft);
-
-        Aircraft created = aircraftService.createAircraft(aircraft);
-
-        assertNotNull(created);
-        assertEquals("CS-TPA", created.getRegistrationNumber());
-        verify(aircraftRepository, times(1)).save(aircraft);
     }
 }

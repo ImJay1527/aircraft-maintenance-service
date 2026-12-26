@@ -29,13 +29,15 @@ import static org.assertj.core.api.Assertions.assertThat;
 @TestPropertySource(properties = {
         "SSL_KEYSTORE=file:certs/aircraft.p12",
         "SSL_TRUSTSTORE=file:certs/truststore.p12",
-        "SSL_PASSWORD=changeit",
         "aircraft.db.name=tls_test_db"
 })
 class TlsConfigurationIntegrationTest {
 
     @LocalServerPort
     private int port;
+
+    @org.springframework.beans.factory.annotation.Value("${SSL_PASSWORD}")
+    private String sslPassword;
 
     @Autowired(required = false)
     private SslBundles sslBundles;
@@ -140,7 +142,7 @@ class TlsConfigurationIntegrationTest {
     private SSLContext buildTrustOnlySslContext() throws Exception {
         KeyStore trustStore = KeyStore.getInstance("PKCS12");
         try (InputStream is = Files.newInputStream(Path.of("certs/truststore.p12"))) {
-            trustStore.load(is, "changeit".toCharArray());
+            trustStore.load(is, sslPassword.toCharArray());
         }
         TrustManagerFactory tmf = TrustManagerFactory.getInstance(TrustManagerFactory.getDefaultAlgorithm());
         tmf.init(trustStore);

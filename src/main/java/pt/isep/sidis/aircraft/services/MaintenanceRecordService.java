@@ -63,9 +63,8 @@ public class MaintenanceRecordService {
                 estimatedCost
         );
 
-        aircraft.updateStatus(AircraftStatus.UNDER_MAINTENANCE);
-        aircraftRepository.save(aircraft);
-
+        // Aircraft status is never updated in place (Event Sourcing):
+        // MaintenanceCommandHandler appends MaintenanceRecorded and syncs the projection.
         return recordRepository.save(record);
     }
 
@@ -104,10 +103,7 @@ public class MaintenanceRecordService {
 
         record.markAsCompleted(completionNotes, actualDurationHours, actualCost);
 
-        Aircraft aircraft = record.getAircraft();
-        aircraft.updateStatus(AircraftStatus.AVAILABLE);
-        aircraftRepository.save(aircraft);
-
+        // Aircraft return-to-service is projected from the AircraftReturnedToService event.
         return recordRepository.save(record);
     }
 
@@ -133,10 +129,7 @@ public class MaintenanceRecordService {
 
         record.cancel(reason);
 
-        Aircraft aircraft = record.getAircraft();
-        aircraft.updateStatus(AircraftStatus.AVAILABLE);
-        aircraftRepository.save(aircraft);
-
+        // Aircraft return-to-service is projected from the AircraftReturnedToService event.
         return recordRepository.save(record);
     }
 

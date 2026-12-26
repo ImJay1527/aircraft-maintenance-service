@@ -71,8 +71,9 @@ class MaintenanceRecordServiceTest {
         );
 
         assertNotNull(created);
-        assertEquals(AircraftStatus.UNDER_MAINTENANCE, aircraft.getStatus());
-        verify(aircraftRepository).save(aircraft);
+        // Aircraft status is never mutated in place here; Event Store projection updates it.
+        assertEquals(AircraftStatus.AVAILABLE, aircraft.getStatus());
+        verify(aircraftRepository, never()).save(any());
         verify(recordRepository).save(any(MaintenanceRecord.class));
     }
 
@@ -133,8 +134,8 @@ class MaintenanceRecordServiceTest {
         );
 
         assertEquals(MaintenanceStatus.COMPLETED, completed.getStatus());
-        assertEquals(AircraftStatus.AVAILABLE, aircraft.getStatus());
-        verify(aircraftRepository).save(aircraft);
+        // Return to service is projected via AircraftReturnedToService event, not in-place save.
+        verify(aircraftRepository, never()).save(any());
         verify(recordRepository).save(record);
     }
 
@@ -155,8 +156,8 @@ class MaintenanceRecordServiceTest {
         MaintenanceRecord cancelled = service.cancelRecord(100L, 0L, "Flight cancellation");
 
         assertEquals(MaintenanceStatus.CANCELED, cancelled.getStatus());
-        assertEquals(AircraftStatus.AVAILABLE, aircraft.getStatus());
-        verify(aircraftRepository).save(aircraft);
+        // Return to service is projected via AircraftReturnedToService event, not in-place save.
+        verify(aircraftRepository, never()).save(any());
         verify(recordRepository).save(record);
     }
 

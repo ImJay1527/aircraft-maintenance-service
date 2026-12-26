@@ -100,7 +100,7 @@ export JAVA_HOME=/path/to/jdk-21
 ./mvnw spring-boot:run
 
 # Generate local Private CA & PKI certificates (never committed to Git):
-FORCE_LOCAL=1 ./scripts/generate-dev-certs.sh
+SSL_PASSWORD=change-me-ssl-pass FORCE_LOCAL=1 ./scripts/generate-dev-certs.sh
 
 # Run with PostgreSQL, MongoDB CQRS Read Model, TLS 1.3 mTLS + AMQPS, Keycloak OAuth2, and Observability:
 ./mvnw spring-boot:run -Dspring-boot.run.profiles=postgres,cqrs,tls,oauth2,observability
@@ -138,12 +138,12 @@ With instances running, execute the automated demonstration script to validate d
 ```
 *Outputs color-coded validation of Local Hit, P2P Forwarding, Reverse Forwarding, Loop Prevention, Security Boundary, and Maintenance Reports.*
 
-### 2. JUnit & Pact Automated Test Suite (202 Tests)
+### 2. JUnit & Pact Automated Test Suite (205 Tests)
 ```bash
-FORCE_LOCAL=1 ./scripts/generate-dev-certs.sh
+SSL_PASSWORD=test-ephemeral-keystore-pass FORCE_LOCAL=1 ./scripts/generate-dev-certs.sh
 ./mvnw clean test
 ```
-*Executes 202 unit, integration, OpenAPI contract, and Pact D0 contract tests covering Event Sourcing (N=6 snapshots, temporal queries, upcasting, CQRS rebuild), Polyglot MongoDB CQRS Read Model (`MongoAircraftReadModel`, async `ReadModelProjectionListener` bulkhead, `AircraftQueryService`, `MaintenanceQueryService`, failover to write side), SFO Step T3 (38-min turnaround, isolation countermeasures, AMQP listener, idempotency, `requestedBy` actor audit, DLQ, Pact D0 consumer-generated contract verification), W3C `traceparent`/`tracestate` propagation across AMQP and Outbox (`FOR UPDATE SKIP LOCKED`), OAuth2/Keycloak JWKS & RBAC matrix, TLS 1.3 mTLS, Observability probes/Prometheus, 3-instance cluster replication, Outbox, and RabbitMQ messaging.*
+*Executes 205 unit, integration, OpenAPI contract, and Pact D0 contract tests covering Event Sourcing (N=6 snapshots, temporal queries, dedicated `AircraftEventUpcasterTest`, CQRS rebuild), Polyglot MongoDB CQRS Read Model (`MongoAircraftReadModel`, async `ReadModelProjectionListener` bulkhead, `AircraftQueryService`, `MaintenanceQueryService`, failover to write side), SFO Step T3 (38-min turnaround, isolation countermeasures, AMQP listener, idempotency, `requestedBy` actor audit, DLQ, Pact D0 consumer-generated contract verification), W3C `traceparent`/`tracestate` propagation across AMQP and Outbox (`FOR UPDATE SKIP LOCKED`), OAuth2/Keycloak JWKS & RBAC matrix, TLS 1.3 mTLS, Observability probes/Prometheus, 3-instance cluster replication, Outbox, and RabbitMQ messaging.*
 
 ### 3. Newman / Postman Collection
 ```bash

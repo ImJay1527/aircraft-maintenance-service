@@ -14,7 +14,7 @@ SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 ROOT_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
 OUT="$ROOT_DIR/certs"
 SHARED_CERTS="$ROOT_DIR/../flight-operations-service/certs"
-PASS="${SSL_PASSWORD:-changeit}"
+PASS="${SSL_PASSWORD:?Set SSL_PASSWORD in environment before generating certificates}"
 SERVICES=(aircraft flightops airports keycloak rabbitmq)
 
 mkdir -p "$OUT"

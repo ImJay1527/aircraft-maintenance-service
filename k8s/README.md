@@ -53,10 +53,10 @@ k3s kubectl -n aisafe create secret generic aircraft-maintenance-secrets \
   --from-literal=READ_DB_USER=aircraft \
   --from-literal=READ_DB_PASSWORD=change-me-read-db \
   --from-literal=JWT_SECRET=change-me-at-least-64-hex-chars-secret \
-  --from-literal=SSL_PASSWORD=changeit \
+  --from-literal=SSL_PASSWORD=change-me-ssl-pass \
   --from-literal=OAUTH2_CLIENT_SECRET=change-me-aircraft-secret \
-  --from-literal=RABBITMQ_USER=guest \
-  --from-literal=RABBITMQ_PASSWORD=guest
+  --from-literal=RABBITMQ_USER=change-me-rmq-user \
+  --from-literal=RABBITMQ_PASSWORD=change-me-rmq-pass
 
 k3s kubectl -n aisafe create secret generic keycloak-secrets \
   --from-literal=KC_BOOTSTRAP_ADMIN_USERNAME=admin \

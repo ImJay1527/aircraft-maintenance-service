@@ -131,6 +131,7 @@
                     <argLine>-XX:+EnableDynamicAgentLoading</argLine>
                     <environmentVariables>
                         <JWT_SECRET>junit-test-only-hs256-signing-key-not-for-production-use-64bytes</JWT_SECRET>
+                        <SSL_PASSWORD>test-ephemeral-keystore-pass</SSL_PASSWORD>
                     </environmentVariables>
                 </configuration>
             </plugin>
