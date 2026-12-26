@@ -1,0 +1,15 @@
+# Risk-accepted CVEs from the shared Spring Boot 3.3.0 parent baseline.
+# All 9 embedded Tomcat 10.1.x CRITICAL CVEs are remediated directly via <tomcat.version>10.1.62</tomcat.version> in pom.xml.
+# The four entries below either affect unused features or require a breaking major upgrade (Spring Framework 7 / Spring Boot 4):
+
+# Spring WebFlux static resource authorization bypass — not applicable (this service uses Servlet MVC, not WebFlux)
+CVE-2024-38821
+
+# Spring Security 6.3.x — fix requires Spring Security 6.5.9 / 7.0.4 (beyond shared Spring Boot 3.3.0 baseline)
+CVE-2026-22732
+
+# Spring MVC XsltView path restriction — not applicable (stateless JSON REST API, no XsltView rendered; fixed only in Spring 7.0.9)
+CVE-2026-47884
+
+# Spring MVC Server-Sent Events (SSE) stream corruption — not applicable (no SSE endpoints exposed; fixed only in Spring 7.0.9)
+CVE-2026-59313
